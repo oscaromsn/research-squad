@@ -1,0 +1,540 @@
+#!/usr/bin/env node
+
+import chalk from "chalk";
+import { Command } from "commander";
+import glob from "fast-glob";
+import * as fs from "fs/promises";
+import * as path from "path";
+import {
+  analyzeValidationResults,
+  type OverallStatistics,
+} from "../validation/analyzers/stats-analyzer.js";
+import {
+  type HarParseResult,
+  parseHarFiles,
+} from "../validation/parsers/har-parser.js";
+// Import validation modules
+import {
+  type JsonParseResult,
+  parseJsonFiles,
+} from "../validation/parsers/json-parser.js";
+import {
+  consoleReporter,
+  reportParsingResults,
+  reportToolStatistics,
+  reportValidationSummary,
+} from "../validation/reporters/console-reporter.js";
+import { jsonReporter } from "../validation/reporters/json-reporter.js";
+import {
+  type ValidationResult,
+  validateToolInputs,
+} from "../validation/validators/tool-validator.js";
+
+// ============================================================================
+// CLI INTERFACE
+// ============================================================================
+
+const program = new Command();
+
+interface GlobalOptions {
+  verbose: boolean;
+  quiet: boolean;
+  outputDir?: string;
+}
+
+// ============================================================================
+// MAIN VALIDATION COMMAND
+// ============================================================================
+
+async function validateCommand(
+  logPath: string,
+  options: {
+    includeHar: boolean;
+    outputReport?: string;
+    format: "console" | "json" | "both";
+    samples: number;
+  } & GlobalOptions
+): Promise<void> {
+  const startTime = Date.now();
+
+  try {
+    if (!options.quiet) {
+      console.log(chalk.bold.blue("🔍 Research Squad Validation Suite"));
+      console.log(
+        chalk.gray("Validating tool call schemas against research logs...\n")
+      );
+    }
+
+    // Discover files
+    if (options.verbose) {
+      console.log(chalk.cyan("📁 Discovering files..."));
+    }
+
+    const jsonFiles = await glob("**/*.json", {
+      cwd: logPath,
+      absolute: true,
+      ignore: ["**/node_modules/**", "**/dist/**"],
+    });
+
+    const harFiles = options.includeHar
+      ? await glob("**/*.har", {
+          cwd: logPath,
+          absolute: true,
+          ignore: ["**/node_modules/**", "**/dist/**"],
+        })
+      : [];
+
+    if (options.verbose) {
+      console.log(`  Found ${jsonFiles.length} JSON files`);
+      console.log(`  Found ${harFiles.length} HAR files`);
+    }
+
+    if (jsonFiles.length === 0) {
+      console.log(chalk.yellow("⚠️  No JSON files found in the specified path"));
+      return;
+    }
+
+    // Parse JSON files
+    if (!options.quiet) {
+      console.log(chalk.cyan("\n📄 Parsing JSON research session files..."));
+    }
+
+    const jsonResults: JsonParseResult[] = [];
+    for (let i = 0; i < jsonFiles.length; i++) {
+      if (!options.quiet) {
+        consoleReporter.reportProgress(
+          i + 1,
+          jsonFiles.length,
+          "Parsing JSON files"
+        );
+      }
+      const result = await parseJsonFiles([jsonFiles[i]]);
+      jsonResults.push(...result);
+    }
+
+    // Parse HAR files (if requested)
+    let harResults: HarParseResult[] | undefined;
+    if (options.includeHar && harFiles.length > 0) {
+      if (!options.quiet) {
+        console.log(chalk.cyan("\n🌐 Parsing HAR archive files..."));
+      }
+
+      harResults = [];
+      for (let i = 0; i < harFiles.length; i++) {
+        if (!options.quiet) {
+          consoleReporter.reportProgress(
+            i + 1,
+            harFiles.length,
+            "Parsing HAR files"
+          );
+        }
+        const result = await parseHarFiles([harFiles[i]]);
+        harResults.push(...result);
+      }
+    }
+
+    // Extract tool calls from JSON results
+    const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
+
+    if (allToolCalls.length === 0) {
+      console.log(chalk.yellow("⚠️  No tool calls found in JSON files"));
+      return;
+    }
+
+    // Validate tool calls
+    if (!options.quiet) {
+      console.log(
+        chalk.cyan(`\n✅ Validating ${allToolCalls.length} tool calls...`)
+      );
+    }
+
+    const validationResults: ValidationResult[] = [];
+    for (let i = 0; i < allToolCalls.length; i++) {
+      if (!options.quiet && i % 100 === 0) {
+        consoleReporter.reportProgress(
+          i + 1,
+          allToolCalls.length,
+          "Validating tool calls"
+        );
+      }
+
+      const toolCall = allToolCalls[i];
+      const result = validateToolInputs([
+        {
+          toolName: toolCall.toolName,
+          toolInput: toolCall.toolInput,
+          metadata: {
+            sourceFile: toolCall.metadata.sourceFile,
+            agentName: toolCall.metadata.agentName,
+          },
+        },
+      ]);
+
+      validationResults.push(...result);
+    }
+
+    // Analyze results
+    const executionTime = Date.now() - startTime;
+    const stats = analyzeValidationResults(validationResults, executionTime);
+
+    // Generate reports
+    if (options.format === "console" || options.format === "both") {
+      if (!options.quiet) {
+        reportValidationSummary(stats);
+        reportToolStatistics(stats.toolStatistics);
+        reportParsingResults(jsonResults, harResults);
+
+        if (options.samples > 0) {
+          consoleReporter.reportValidationSamples(
+            validationResults,
+            options.samples
+          );
+        }
+      }
+    }
+
+    if (options.format === "json" || options.format === "both") {
+      const outputPath =
+        options.outputReport ||
+        path.join(
+          options.outputDir || "./reports",
+          `validation-report-${Date.now()}.json`
+        );
+
+      const fileResults = jsonResults.map((result) => ({
+        filename: result.filename,
+        success: result.success,
+        toolCallCount: result.toolCalls.length,
+        validCount: validationResults.filter(
+          (v) => v.metadata?.sourceFile === result.filename && v.isValid
+        ).length,
+        invalidCount: validationResults.filter(
+          (v) => v.metadata?.sourceFile === result.filename && !v.isValid
+        ).length,
+        errors: result.errors,
+      }));
+
+      const reportPath = await jsonReporter.generateValidationReport(
+        stats,
+        stats.toolStatistics,
+        validationResults,
+        fileResults,
+        outputPath,
+        executionTime
+      );
+
+      if (!options.quiet) {
+        console.log(chalk.green(`\n📊 Report saved to: ${reportPath}`));
+      }
+    }
+
+    // Exit with appropriate code
+    const success = stats.overallValidationRate >= 90;
+    if (!options.quiet) {
+      console.log(
+        chalk.bold(
+          success
+            ? chalk.green("\n✅ Validation completed successfully!")
+            : chalk.red("\n❌ Validation completed with issues")
+        )
+      );
+    }
+
+    process.exit(success ? 0 : 1);
+  } catch (error) {
+    console.error(chalk.red("❌ Validation failed:"));
+    console.error(error instanceof Error ? error.message : String(error));
+
+    if (options.verbose && error instanceof Error && error.stack) {
+      console.error(chalk.gray(error.stack));
+    }
+
+    process.exit(1);
+  }
+}
+
+// ============================================================================
+// ANALYZE COMMAND
+// ============================================================================
+
+async function analyzeCommand(
+  logPath: string,
+  options: {
+    outputReport?: string;
+    includeUsage: boolean;
+  } & GlobalOptions
+): Promise<void> {
+  try {
+    if (!options.quiet) {
+      console.log(chalk.bold.blue("📊 Research Squad Usage Analysis"));
+      console.log(
+        chalk.gray("Analyzing tool usage patterns and statistics...\n")
+      );
+    }
+
+    // Similar file discovery and parsing logic as validate command
+    const jsonFiles = await glob("**/*.json", {
+      cwd: logPath,
+      absolute: true,
+      ignore: ["**/node_modules/**", "**/dist/**"],
+    });
+
+    if (jsonFiles.length === 0) {
+      console.log(chalk.yellow("⚠️  No JSON files found in the specified path"));
+      return;
+    }
+
+    const jsonResults = await parseJsonFiles(jsonFiles);
+    const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
+
+    // Perform usage analysis
+    const { analyzeParsedToolCalls } = await import(
+      "../validation/analyzers/stats-analyzer.js"
+    );
+    const usageAnalysis = analyzeParsedToolCalls(allToolCalls);
+
+    // Display results
+    if (!options.quiet) {
+      console.log(chalk.bold.yellow("\nTool Usage Statistics:"));
+      for (const [toolName, stats] of Object.entries(
+        usageAnalysis.toolUsageStats
+      )) {
+        console.log(
+          `  ${toolName}: ${stats.count} calls (${stats.percentage.toFixed(1)}%)`
+        );
+        console.log(`    Avg input size: ${stats.averageInputSize} chars`);
+        console.log(
+          `    Used by ${stats.uniqueAgents} agents across ${stats.uniqueFiles} files`
+        );
+      }
+
+      console.log(chalk.bold.yellow("\nAgent Statistics:"));
+      const topAgents = Object.entries(usageAnalysis.agentStats)
+        .sort(([, a], [, b]) => b.toolCallCount - a.toolCallCount)
+        .slice(0, 10);
+
+      for (const [agentName, stats] of topAgents) {
+        console.log(
+          `  ${agentName}: ${stats.toolCallCount} calls, ${stats.uniqueTools} unique tools`
+        );
+      }
+    }
+
+    // Save detailed report if requested
+    if (options.outputReport) {
+      const reportPath = path.resolve(options.outputReport);
+      await fs.writeFile(
+        reportPath,
+        JSON.stringify(
+          {
+            timestamp: new Date().toISOString(),
+            analysis: usageAnalysis,
+            summary: {
+              totalToolCalls: allToolCalls.length,
+              uniqueTools: Object.keys(usageAnalysis.toolUsageStats).length,
+              uniqueAgents: Object.keys(usageAnalysis.agentStats).length,
+              uniqueFiles: Object.keys(usageAnalysis.fileStats).length,
+            },
+          },
+          null,
+          2
+        )
+      );
+
+      if (!options.quiet) {
+        console.log(
+          chalk.green(`\n📄 Analysis report saved to: ${reportPath}`)
+        );
+      }
+    }
+  } catch (error) {
+    console.error(chalk.red("❌ Analysis failed:"));
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+// ============================================================================
+// COMPARE COMMAND
+// ============================================================================
+
+async function compareCommand(
+  baseline: string,
+  current: string,
+  options: GlobalOptions
+): Promise<void> {
+  try {
+    if (!options.quiet) {
+      console.log(chalk.bold.blue("📈 Validation Report Comparison"));
+      console.log(chalk.gray("Comparing validation results...\n"));
+    }
+
+    // Load reports
+    const baselineReport = await jsonReporter.loadReport(baseline);
+    const currentReport = await jsonReporter.loadReport(current);
+
+    // Ensure both are validation reports
+    if (
+      baselineReport.metadata.reportType !== "validation" ||
+      currentReport.metadata.reportType !== "validation"
+    ) {
+      throw new Error("Both files must be validation reports");
+    }
+
+    // Perform comparison
+    const comparison = jsonReporter.compareReports(
+      baselineReport as any,
+      currentReport as any
+    );
+
+    // Display results
+    if (!options.quiet) {
+      console.log(
+        chalk.bold(
+          comparison.improved
+            ? chalk.green("✅ Improvement detected")
+            : chalk.red("❌ Regression detected")
+        )
+      );
+
+      console.log(chalk.bold("\nComparison Summary:"));
+      console.log(comparison.summary);
+
+      if (comparison.validationRateDiff !== 0) {
+        const color = comparison.validationRateDiff > 0 ? "green" : "red";
+        console.log(
+          chalk[color](
+            `  Validation rate change: ${comparison.validationRateDiff > 0 ? "+" : ""}${comparison.validationRateDiff.toFixed(2)}%`
+          )
+        );
+      }
+
+      if (comparison.resolvedErrors.length > 0) {
+        console.log(
+          chalk.green(
+            `\n✅ Resolved errors (${comparison.resolvedErrors.length}):`
+          )
+        );
+        for (const error of comparison.resolvedErrors.slice(0, 5)) {
+          console.log(`  • ${error}`);
+        }
+      }
+
+      if (comparison.newErrors.length > 0) {
+        console.log(
+          chalk.red(`\n❌ New errors (${comparison.newErrors.length}):`)
+        );
+        for (const error of comparison.newErrors.slice(0, 5)) {
+          console.log(`  • ${error}`);
+        }
+      }
+    }
+
+    process.exit(comparison.improved ? 0 : 1);
+  } catch (error) {
+    console.error(chalk.red("❌ Comparison failed:"));
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+// ============================================================================
+// CLI SETUP
+// ============================================================================
+
+program
+  .name("validate-schemas")
+  .description("Research Squad multi-agent system validation suite")
+  .version("1.0.0");
+
+// Global options
+program
+  .option("-v, --verbose", "Enable verbose output", false)
+  .option("-q, --quiet", "Suppress non-essential output", false)
+  .option(
+    "-o, --output-dir <dir>",
+    "Output directory for reports",
+    "./reports"
+  );
+
+// Validate command
+program
+  .command("validate")
+  .description("Validate tool call schemas against research logs")
+  .argument("<log-path>", "Path to directory containing research logs")
+  .option("--include-har", "Also parse HAR files for cross-validation", false)
+  .option("-r, --output-report <path>", "Path for JSON report output")
+  .option(
+    "-f, --format <format>",
+    "Output format: console, json, or both",
+    "console"
+  )
+  .option("-s, --samples <count>", "Number of validation samples to show", "3")
+  .action(async (logPath, options) => {
+    const globalOptions = program.opts() as GlobalOptions;
+    await validateCommand(logPath, {
+      ...options,
+      ...globalOptions,
+      samples: parseInt(options.samples),
+    });
+  });
+
+// Analyze command
+program
+  .command("analyze")
+  .description("Analyze tool usage patterns and statistics")
+  .argument("<log-path>", "Path to directory containing research logs")
+  .option("-r, --output-report <path>", "Path for analysis report output")
+  .option("--include-usage", "Include detailed usage analysis", true)
+  .action(async (logPath, options) => {
+    const globalOptions = program.opts() as GlobalOptions;
+    await analyzeCommand(logPath, { ...options, ...globalOptions });
+  });
+
+// Compare command
+program
+  .command("compare")
+  .description("Compare two validation reports")
+  .argument("<baseline>", "Path to baseline validation report")
+  .argument("<current>", "Path to current validation report")
+  .action(async (baseline, current) => {
+    const globalOptions = program.opts() as GlobalOptions;
+    await compareCommand(baseline, current, globalOptions);
+  });
+
+// Help command
+program
+  .command("help")
+  .description("Show detailed help information")
+  .action(() => {
+    console.log(chalk.bold.blue("Research Squad Validation Suite"));
+    console.log(
+      chalk.gray(
+        "TypeScript-based validation for multi-agent research system\n"
+      )
+    );
+
+    console.log(chalk.bold("Commands:"));
+    console.log("  validate <path>     Validate tool schemas against logs");
+    console.log("  analyze <path>      Analyze tool usage patterns");
+    console.log("  compare <a> <b>     Compare two validation reports");
+    console.log("");
+
+    console.log(chalk.bold("Examples:"));
+    console.log("  validate-schemas validate ./research-logs --include-har");
+    console.log("  validate-schemas validate ./logs -f json -r report.json");
+    console.log("  validate-schemas analyze ./logs --output-report usage.json");
+    console.log("  validate-schemas compare baseline.json current.json");
+    console.log("");
+
+    console.log(chalk.bold("For detailed options:"));
+    console.log("  validate-schemas <command> --help");
+  });
+
+// Parse CLI arguments
+if (process.argv.length <= 2) {
+  program.outputHelp();
+  process.exit(0);
+}
+
+program.parse();
