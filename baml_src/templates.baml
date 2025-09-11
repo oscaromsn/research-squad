@@ -261,6 +261,173 @@ template_string ErrorHandlingGuidance() #"
 "#
 
 // ============================================================================
+// INTERNAL TOOLS AND INTEGRATION TEMPLATES
+// ============================================================================
+
+template_string InternalToolSelectionGuidance(available_internal_tools: string[]) #"
+**Internal Tools Strategy:**
+
+{% if available_internal_tools | length > 0 %}
+**Available Internal Tools:** {{ available_internal_tools | join(", ") }}
+
+**CRITICAL REQUIREMENT**: When internal tools are available, you MUST:
+1. **Use them immediately** - Try each available internal tool 1-2 times to understand capabilities
+2. **Create tool-specific subagents** - Dedicate subagents to specific tool types for complex queries
+3. **Explicit subagent instructions** - Tell subagents exactly how to use internal tools
+
+**Tool-Specific Subagent Allocation Pattern:**
+{% if "google_drive_search" in available_internal_tools %}
+- **Google Drive Subagent**: Focus exclusively on document search, shared files, company knowledge
+{% endif %}
+{% if "gmail_search" in available_internal_tools %}
+- **Gmail Subagent**: Email communications, correspondence analysis, contact information
+{% endif %}
+{% if "slack_search" in available_internal_tools %}
+- **Slack Subagent**: Team discussions, project updates, internal communications
+{% endif %}
+{% if "gcal_search" in available_internal_tools %}
+- **Calendar Subagent**: Meeting schedules, event information, availability analysis
+{% endif %}
+- **Web Research Subagent**: External information gathering using web_search and web_fetch
+
+**Internal Query Detection:**
+Queries involving these patterns REQUIRE internal tools:
+- Company information, internal policies, team members
+- Personal emails, calendars, documents
+- Project status, team discussions, internal communications
+- "My/our company", "my team", "our project", "internal"
+
+{% else %}
+**No Internal Tools Available** - Focus entirely on external web research using web_search and web_fetch
+{% endif %}
+"#
+
+template_string ParallelAgentDeployment(complexity: string, subagent_count: int) #"
+**Parallel Agent Deployment Strategy:**
+
+**Target: {{ subagent_count }} concurrent subagents**
+
+**Deployment Pattern:**
+{% if complexity == "straightforward" %}
+- **Single Agent Focus**: 1 specialized subagent with clear, direct objectives
+- **Coordination**: Simple linear execution, no complex coordination needed
+- **Tools**: 3-10 tool calls maximum for efficiency
+{% elif complexity == "breadth_first" %}
+- **Independent Parallel Tasks**: {{ subagent_count }} subagents working on distinct subtopics
+- **No Dependencies**: Each agent covers completely separate areas
+- **Coordination**: Minimal - agents work independently until synthesis
+- **Example Pattern**: Agent 1 (Topic A), Agent 2 (Topic B), Agent 3 (Topic C)
+{% elif complexity == "depth_first" %}
+- **Multiple Perspectives**: {{ subagent_count }} subagents exploring same topic from different angles
+- **Methodological Diversity**: Different approaches to same core question
+- **Coordination**: Parallel execution, then comprehensive synthesis
+- **Example Pattern**: Agent 1 (Economic perspective), Agent 2 (Technical perspective), Agent 3 (Policy perspective)
+{% else %}
+- **Sophisticated Coordination**: {{ subagent_count }} subagents with hierarchical task structure
+- **Mixed Strategies**: Some agents handle independent subtasks, others provide multiple perspectives
+- **Dynamic Scaling**: Start with priority agents, add more as needed
+- **Advanced Coordination**: Cross-agent communication and result sharing
+{% endif %}
+
+**Execution Guidelines:**
+1. **Simultaneous Launch**: Deploy all agents at once using parallel tool calls
+2. **Clear Boundaries**: Ensure zero overlap between agent territories
+3. **Resource Allocation**: {{ 15 // subagent_count if subagent_count > 0 else 15 }} tool calls per agent average
+4. **Quality Control**: Each agent must find {{ 3 if complexity == "straightforward" else 5 }}+ high-quality sources
+
+**Efficiency Maximization:**
+- Use batch tool execution: `run_blocking_subagent` calls in parallel
+- Avoid sequential agent deployment unless dependencies exist
+- Ensure each agent has distinct, valuable contribution to final result
+"#
+
+template_string MemoryManagementGuidance() #"
+**Memory Management and Context Persistence:**
+
+**Context Size Monitoring:**
+- **Threshold**: When context approaches 200,000 tokens
+- **Action**: Create memory snapshot before context overflow
+- **Preservation**: Save critical research state for session continuity
+
+**Memory Snapshot Requirements:**
+1. **Core Information to Preserve:**
+   - Original user query and inferred intent
+   - Research strategy and approach
+   - Key findings discovered so far
+   - Remaining tasks and completion status
+   - Critical constraints and quality requirements
+
+2. **Compression Strategy:**
+   - Summarize completed agent findings into dense facts
+   - Remove redundant information and low-value details
+   - Preserve unique insights and novel discoveries
+   - Maintain source quality metadata
+
+3. **Recovery Protocol:**
+   - Restore from snapshot when context resets
+   - Resume research from last checkpoint
+   - Maintain research quality and continuity
+   - Update strategy based on preserved findings
+
+**Long-Session Management:**
+- **Progressive Summarization**: Compress findings as research progresses
+- **Quality Preservation**: Never lose high-value insights during compression
+- **Context Handoffs**: Seamless transitions between research phases
+- **State Persistence**: Maintain research momentum across context boundaries
+
+**Implementation Guidelines:**
+- Monitor token usage throughout research process
+- Create snapshots at natural research phase transitions
+- Test snapshot recovery to ensure no information loss
+- Prioritize findings preservation over process details
+"#
+
+template_string ResearchTerminationCriteria() #"
+**Research Termination Decision Framework:**
+
+**When to STOP Research and Generate Final Report:**
+
+**1. Diminishing Returns Indicators:**
+- New searches return duplicate or redundant information
+- Multiple agents finding the same sources repeatedly
+- Tool calls yielding progressively lower-quality results
+- Time investment exceeding value of additional findings
+
+**2. Completeness Thresholds:**
+- All aspects of user query have been addressed
+- Sufficient source diversity achieved (5+ distinct high-quality sources)
+- Multiple perspectives captured for complex topics
+- Primary sources identified and consulted
+
+**3. Quality Benchmarks Met:**
+- High confidence in key findings (multiple source confirmation)
+- Authoritative sources found for substantive claims
+- Conflicting information identified and resolved
+- Gaps in knowledge clearly identified and acknowledged
+
+**4. Budget Constraints:**
+- Tool call budget approaching limits
+- Time constraints require immediate synthesis
+- Research efficiency declining below acceptable threshold
+
+**5. Strategic Completion Points:**
+- User query fully answerable with current information
+- Additional research unlikely to change conclusions
+- Sufficient evidence gathered for confident response
+- Quality standards maintained throughout research process
+
+**Decision Process:**
+1. **Assess Completeness**: Can user query be fully answered?
+2. **Evaluate Quality**: Are findings well-supported and authoritative?
+3. **Check Efficiency**: Is continued research likely to add significant value?
+4. **Review Budget**: Are resource constraints requiring termination?
+
+**Synthesis Trigger:**
+When 3+ termination criteria are met → Immediate transition to synthesis phase
+Never continue research indefinitely → Focus shifts to excellent report generation
+"#
+
+// ============================================================================
 // GENERAL ASSISTANT SPECIFIC TEMPLATES
 // ============================================================================
 
