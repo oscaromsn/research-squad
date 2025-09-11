@@ -83,3 +83,4 @@ root_cause_analysis_report.md
 artifacts/**
 test-artifacts*/**
 repomix-output.xml
+.dev/**
