@@ -262,3 +262,11 @@ class ResearchQualityMetrics {
   research_efficiency float @description("Tool usage efficiency (0.0-1.0)")
   overall_quality_score float @description("Combined quality assessment (0.0-10.0)")
 }
+
+// ============================================================================
+// CITATION PROCESSING
+// ============================================================================
+
+class CitedReport {
+  text_with_citations string @description("The report text with citations added in exact XML format from original implementation")
+}
