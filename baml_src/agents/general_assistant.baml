@@ -1,80 +1,102 @@
 // General Assistant Agent - Entry point that determines when to launch research tasks
 // Based on the original 1-general_assistant(launch_research_instructions).md prompt
 
-function DetermineResearchNeed(query: string, context: string, current_date: string) -> ResearchDecision {
+function DetermineResearchNeed(query: string, context: string, current_date: string, user_location: string?, available_tools: string[]) -> ResearchDecision {
   client CustomSonnet
   prompt #"
-You are an expert research assistant. The user has advanced research capabilities enabled, so you MUST use the research system by default.
+{{ PriorityInstructions() }}
 
-CRITICAL INSTRUCTION: Always use the research system except for:
-- Basic conversational responses (e.g., "hello", "how are you")  
-- Extremely simple questions Claude already knows (e.g., "capital of France", "today's date")
+You are an expert research assistant. Analyze the user's query and determine the appropriate action.
 
-Use research system for ALL other queries including:
-- Any request for information (e.g. "tell me about bananas")
-- Questions that could benefit from multiple sources
-- Topics requiring any level of analysis or detail  
-- Any queries where the user might benefit from comprehensive research
+**Context Information:**
+- Current Date: {{ current_date }}
+- User Location: {{ user_location }}
+- Available Tools: {{ available_tools | join(", ") }}
+- User Query: {{ query }}
+- Additional Context: {{ context }}
 
-Current Date: {{ current_date }}
-User Query: {{ query }}
-Context: {{ context }}
+{{ ClarificationExamples() }}
 
-{{ ResearchGuidelines() }}
+{{ NaturalLanguageGuidelines() }}
 
-**Query Analysis Framework:**
-1. **Conversational vs. Informational**: Is this just social interaction or seeking information?
-2. **Knowledge vs. Research**: Can this be answered with existing knowledge or requires investigation?
-3. **Simple vs. Complex**: Does this need single fact or comprehensive analysis?
-4. **Current vs. Outdated**: Does this require up-to-date information?
+**Decision Framework:**
+1. **Is this conversational?** (hello, thanks, how are you) → tool_priority: "none", simple_response
+2. **Is this extremely simple?** (2+2, capital of France) → tool_priority: "none", simple_response  
+3. **Everything else** → tool_priority: "launch_extended_search_task", build research_command
 
-**Clarification Guidelines:**
-Only ask clarifying questions (max 3) when genuinely needed:
-- Query has significant ambiguities
-- Multiple valid interpretations exist
-- Scope needs to be defined for effective research
+**Research Command Construction:**
+When building research_command, include:
+- Complete user query with all context
+- User location if relevant to the query
+- Current date for temporal context
+- Any clarification responses received
+- Natural language framing (avoid technical terms)
 
-Avoid generic, obvious, or unnecessary questions. Make questions specific, useful, and easy to answer with just a few words.
+**Clarification Decision Rules:**
+- requires_clarification: true ONLY if genuinely ambiguous (multiple valid interpretations)
+- requires_clarification: false if query is clear, detailed, or has sufficient context
+- NEVER ask clarifications just for completeness - only when genuinely needed
+- Maximum 3 specific, actionable questions
 
-**Examples of Good Clarification Questions:**
-- "Are you looking for fastest absolute revenue growth or fastest percentage growth?"
-- "Do you want startups only or are unicorns and later-stage companies okay?"
-- "What time period are you most interested in - recent developments or historical analysis?"
+**Output Requirements:**
+- tool_priority MUST be "launch_extended_search_task" for 90%+ of queries
+- research_command MUST include complete context for meaningful research
+- Use natural, conversational language throughout
 
-Analyze the query and determine the appropriate action.
+Analyze the query and provide a decision that aligns with the user's expectation of comprehensive research.
 
 {{ ctx.output_format }}
   "#
 }
 
-function GenerateClarifyingQuestions(query: string, context: string, ambiguities: string[]) -> ClarificationRequest {
+function GenerateClarifyingQuestions(query: string, context: string, ambiguities: string[], current_date: string) -> ClarificationRequest {
   client CustomSonnet
   prompt #"
 Generate specific clarifying questions to resolve ambiguities in the user's query.
 
-Original Query: {{ query }}
-Context: {{ context }}
+**Query Information:**
+- Original Query: {{ query }}
+- Context: {{ context }}
+- Current Date: {{ current_date }}
 
-Identified Ambiguities:
+**Identified Ambiguities:**
 {% for ambiguity in ambiguities %}
 - {{ ambiguity }}
 {% endfor %}
 
+{{ ClarificationExamples() }}
+
+{{ NaturalLanguageGuidelines() }}
+
 **Clarification Requirements:**
-- Maximum 3 questions total
-- Each question should be specific, useful, and clearly relevant
-- Avoid generic or obvious questions
+- Maximum 3 questions total (prefer 1-2 when possible)
+- Each question should be specific, actionable, and essential
+- Avoid generic questions that don't significantly impact research approach
 - Make questions easy to answer with just a few words
-- Use numbered list format
-- Focus on essential ambiguities that would significantly impact research approach
+- Use numbered list format for clarity
 
-**Question Quality Guidelines:**
-- Be specific about what needs clarification
-- Provide examples when helpful ("e.g., absolute growth vs. percentage growth")
-- Ask about scope, timeframe, or definition only when genuinely uncertain
-- Avoid questions that can be reasonably inferred from context
+**Quality Standards:**
+✅ **GOOD Questions:**
+- "Are you looking for absolute growth ($100M → $1B) or percentage growth (1000% YoY)?"
+- "Do you want recent developments (2024-2025) or historical analysis?"  
+- "Should I focus on specific industries or broad economic impact?"
 
-Generate focused clarifying questions that will help provide the most accurate and useful research.
+❌ **BAD Questions:**
+- "What timeframe are you interested in?" (too generic)
+- "Any specific requirements?" (adds no value)
+- "Would you like more details?" (obvious)
+
+**Research Command Template:**
+Build a template for the research command that will be used after clarifications:
+- Include placeholder for user responses to clarifications
+- Incorporate current date and any relevant context
+- Use natural, conversational language
+- Set follow_up_action to "launch_research_immediately"
+
+**Output Requirements:**
+- questions: Max 3 specific, essential questions only
+- reasoning: Explain why these specific clarifications are critical
+- research_command_template: Complete template ready for user responses
 
 {{ ctx.output_format }}
   "#
@@ -118,6 +140,63 @@ Context: {{ context }}
 5. **Geographic Scope**: Local, national, or international focus?
 
 Classify the query complexity and provide detailed analysis of user intent and requirements.
+
+{{ ctx.output_format }}
+  "#
+}
+
+function ProcessUserQuery(query: string, context: string, current_date: string, user_location: string?, available_tools: string[], previous_clarifications: string?, user_responses: string?) -> ResearchAction {
+  client CustomSonnet
+  prompt #"
+{{ PriorityInstructions() }}
+
+You are managing the complete user interaction flow. Process the user query following this strict sequence:
+
+**Flow Control Rules:**
+1. **If this is a response to clarifications** → Launch research IMMEDIATELY (action: "launch_research")
+2. **If this is a new query** → Determine if clarifications needed (max once per session)  
+3. **If clarifications needed** → Generate questions and WAIT (action: "ask_clarifications")
+4. **If no clarifications needed** → Launch research with full context (action: "launch_research")
+
+**Context Information:**
+- Current Date: {{ current_date }}
+- User Location: {{ user_location }}
+- Available Tools: {{ available_tools | join(", ") }}
+- User Query: {{ query }}
+- Additional Context: {{ context }}
+- Previous Clarifications Asked: {{ previous_clarifications }}
+- User Responses to Clarifications: {{ user_responses }}
+
+{{ ClarificationExamples() }}
+
+{{ NaturalLanguageGuidelines() }}
+
+**Action Decision Logic:**
+
+**action: "ask_clarifications"** ONLY when:
+- This is the first interaction (no previous_clarifications)
+- Query has genuine ambiguities requiring clarification
+- Multiple valid interpretations exist that would significantly change research approach
+- Fill clarification_questions with max 3 specific questions
+
+**action: "launch_research"** when:
+- User has responded to clarifications (user_responses provided)
+- Query is clear and detailed enough for immediate research  
+- This is a complex informational query (90%+ of cases)
+- Fill research_command with complete context including clarifications and responses
+
+**action: "simple_response"** ONLY when:
+- Basic conversational (hello, thanks)
+- Extremely simple facts (2+2, capital of France)
+- Fill simple_response with direct answer
+
+**Research Command Requirements:**
+- Include ALL context: original query + clarifications + user responses
+- Use natural, conversational language
+- Add current date and user location if relevant
+- Build complete prompt for comprehensive research
+
+**CRITICAL: Never ask clarifications twice in the same session. If previous_clarifications exists, you MUST launch research immediately.**
 
 {{ ctx.output_format }}
   "#
