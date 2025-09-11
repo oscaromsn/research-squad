@@ -94,10 +94,12 @@ export class MultiAgentOrchestrator {
 
       // Step 2: Research Lead - Plan strategy
       console.log(`\n📋 Step 2: Planning research strategy...`);
+      const availableTools = this.toolRouter.getAvailableTools();
       const strategy = await this.planResearchStrategy(
         queryText,
         context,
-        currentDate
+        currentDate,
+        availableTools
       );
       console.log(
         `📊 Strategy: ${strategy.approach} (${strategy.subagent_count} subagents)`
@@ -108,7 +110,8 @@ export class MultiAgentOrchestrator {
       const tasks = await this.generateSubagentTasks(
         strategy,
         queryText,
-        currentDate
+        currentDate,
+        availableTools
       );
       console.log(`📋 Generated ${tasks.length} specialized tasks`);
 
@@ -205,13 +208,15 @@ export class MultiAgentOrchestrator {
   private async planResearchStrategy(
     query: string,
     context: string,
-    currentDate: string
+    currentDate: string,
+    availableTools: string[]
   ): Promise<ResearchStrategy> {
     try {
       const strategy = await b.PlanResearchStrategy(
         query,
         context,
-        currentDate
+        currentDate,
+        availableTools
       );
 
       // Validate strategy
@@ -238,10 +243,11 @@ export class MultiAgentOrchestrator {
   private async generateSubagentTasks(
     strategy: ResearchStrategy,
     query: string,
-    currentDate: string
+    currentDate: string,
+    availableTools: string[]
   ): Promise<SubagentTask[]> {
     try {
-      const tasks = await b.GenerateSubagentTasks(strategy, query, currentDate);
+      const tasks = await b.GenerateSubagentTasks(strategy, query, currentDate, availableTools);
 
       // Validate each task
       tasks.forEach((task) => this.validator.validateSubagentTask(task));
