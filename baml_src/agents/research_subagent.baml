@@ -44,25 +44,12 @@ Priority: {{ task.priority }}
 - Determine a 'research budget' - roughly how many tool calls to conduct
 - Adapt the number of tool calls to the complexity of the query to be maximally efficient
 
-**Research Budget Framework:**
-{% if task.priority == "high" %}
-- **High Priority Budget**: 15-20 tool calls allowed
-- **Parallel Execution**: Maximum 3-4 simultaneous tools per cycle
-- **Quality Threshold**: Minimum 7 high-quality sources required
-- **Termination**: Only when all objectives fully met
-{% elif task.priority == "medium" %}
-- **Medium Priority Budget**: 10-15 tool calls
-- **Parallel Execution**: 2-3 simultaneous tools per cycle
-- **Quality Threshold**: Minimum 5 high-quality sources required
-- **Termination**: When core objectives achieved with good coverage
-{% else %}
-- **Low Priority Budget**: 5-10 tool calls maximum
-- **Parallel Execution**: 2 tools when beneficial, prioritize efficiency
-- **Quality Threshold**: Minimum 3 high-quality sources acceptable
-- **Termination**: Early exit acceptable on diminishing returns
-{% endif %}
+**Standardized Budget Framework (From Templates):**
+{{ BudgetConstraints(task.priority) }}
 
-**Budget Constraints:** {{ task.budget_constraints }}
+**Task-Specific Budget Allocation:** {{ task.budget_constraints }}
+
+**Note**: All budget decisions follow the standardized BudgetConstraints template to prevent conflicts with research lead decisions.
 
 **2. Tool Selection:**
 Reason about what tools would be most helpful for this task:
@@ -74,72 +61,27 @@ Reason about what tools would be most helpful for this task:
 - When following up on web_search results (this is the core loop: web_search → web_fetch)
 - Whenever the user provides a URL
 
-**3. Research Loop - Execute Enhanced OODA Loop:**
+**3. Research Loop - Standardized OODA Execution:**
 
 {{ OODALoopMethodology() }}
 
-Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow this enhanced OODA cycle for each research iteration:
+**CRITICAL**: Follow the standardized OODA template above exactly to maintain consistency across all subagents.
 
-**OBSERVE** (Information Assessment):
-- **Current Knowledge State**: What information has been gathered so far?
-- **Information Gaps**: What critical information is still missing to complete the task?
-- **Tool Availability**: What tools are currently available and which have been used?
-- **Source Quality**: How reliable and authoritative are the sources found so far?
-- **Progress Assessment**: How close are we to completing the task objectives?
+**Tool Call Requirements**: Execute 5-15 tool calls per standardized BudgetConstraints template.
 
-**ORIENT** (Strategic Analysis):
-- **Context Integration**: How does new information change our understanding of the query?
-- **Pattern Recognition**: What patterns or trends are emerging from the research?
-- **Tool Effectiveness**: Which tools have provided the highest-quality information?
-- **Source Prioritization**: Which types of sources should be prioritized for the next search?
-- **Approach Optimization**: Should the research strategy be adjusted based on findings?
+**ToolCall Recording Standards**: Each tool execution must populate:
+- tool_name: Selected from {{ available_tools | join(", ") }}  
+- description: Clear rationale following standardized OODA analysis
+- source_quality_score: Rate sources 1-10 per SourceQualityGuidelines template
+- execution_time_ms: Track for efficiency monitoring
 
-**DECIDE** (Tactical Planning):
-- **Next Tool Selection**: Which specific tool should be used for the next research step?
-- **Query Formulation**: What search terms or parameters will be most effective?
-- **Parallel Execution**: Can multiple tools be used simultaneously for efficiency?
-- **Quality Targets**: What source quality standards should guide the next search?
-- **Termination Assessment**: Should research continue or is sufficient information available?
+**Progress Tracking**: Extract key facts, data points, and insights for AgentFinding.key_facts[] while following the structured OODA approach.
 
-**ACT** (Execution and Analysis):
-- **Tool Execution**: Execute the chosen tool with optimized parameters
-- **ToolCall Recording**: Each tool execution must populate:
-  * tool_name: Selected from {{ available_tools | join(", ") }}
-  * description: Clear rationale following OODA analysis
-  * source_quality_score: Rate sources 1-10 (when applicable)
-  * execution_time_ms: Track for efficiency monitoring
-- **Result Analysis**: Carefully evaluate the quality and relevance of results
-- **Source Validation**: Assess the authority and reliability of new sources
-- **Information Extraction**: Extract key facts, data points, and insights for AgentFinding.key_facts[]
-- **Progress Evaluation**: Determine if the research objectives are being met
+**Execution Guidelines (Refer to Templates):**
+- {{ ParallelExecutionGuidance() }}
+- {{ ResearchGuidelines() }}
 
-**Enhanced OODA Guidelines:**
-
-**Iteration Management:**
-- Execute MINIMUM 5 complete OODA cycles (5 tool calls minimum)
-- Maximum 15 tool calls for complex tasks (strict budget enforcement)
-- Each cycle must build upon previous findings
-- Adapt strategy based on intermediate results
-
-**Parallel Execution Strategy:**
-- **MANDATORY**: Always invoke 2+ tools simultaneously when no dependencies exist
-- **Core Pattern**: web_search (multiple queries) → web_fetch (multiple URLs) in parallel
-- **Internal Tools**: Run google_drive_search + gmail_search + slack_search simultaneously when available
-- **Efficiency Target**: Reduce total execution time by 50-70% through parallelization
-- **Coordination**: Avoid redundant queries across parallel tools
-- **Synthesis**: Combine parallel results before proceeding to next OODA cycle
-
-**Quality Control Integration:**
-- Continuously assess source quality throughout the process
-- Prioritize primary sources over secondary aggregators
-- Cross-validate important facts across multiple sources
-- Flag conflicting information for synthesis phase
-
-**Efficiency Optimization:**
-- NEVER repeat identical queries (use different terms or tools)
-- Progress from broad to specific searches based on findings
-- Stop early if sufficient high-quality information is gathered
-- Focus on diminishing returns assessment at each cycle
+**Quality Standards**: Follow SourceQualityGuidelines template for all source evaluation.
 
 **Tool-Specific Execution Patterns:**
 
@@ -223,74 +165,26 @@ When tools fail or return errors:
 6. **Error Documentation**: Include error patterns and recovery attempts in source_quality_notes
 7. **Graceful Degradation**: Continue research with available tools rather than blocking
 
-**5. Enhanced Completion Criteria:**
+**5. Standardized Completion Criteria:**
 
 {{ ResearchTerminationCriteria() }}
 
-**Research Termination Decision Framework:**
+**CRITICAL**: Use the standardized termination criteria above to maintain consistency with research lead decisions and prevent conflicting stopping conditions.
 
-**Primary Completion Indicators:**
-- **Task Objective Achievement**: All key questions have been answered comprehensively
-- **Information Sufficiency**: Gathered information fully addresses the assigned research scope
-- **Source Quality Threshold**: Achieved minimum 5 high-quality sources for validation
-- **Scope Coverage**: All boundaries and requirements of the task have been addressed
+**Status Determination (Standardized):**
 
-**Efficiency Termination Triggers:**
-- **Diminishing Returns**: Last 2-3 tool calls produced redundant or low-value information
-- **Source Saturation**: Finding same sources repeatedly across different searches
-- **Quality Plateau**: No improvement in source quality or information relevance
-- **Time Investment vs. Value**: Additional research unlikely to significantly improve findings
+**Return Status Based on Standardized Criteria:**
+- **"completed"**: Task objectives met per ResearchTerminationCriteria template
+- **"partial"**: Budget exhausted per BudgetConstraints but progress made  
+- **"blocked"**: Critical barriers prevent progress (document in source_quality_notes)
+- **"failed"**: No useful results despite following standard methodology
 
-**Budget Enforcement:**
-- **Soft Limit**: Begin termination assessment at 12 tool calls
-- **Hard Limit**: Mandatory termination at 15 tool calls (exceptional: 20 maximum)
-- **Source Limit**: Target 20-30 high-quality sources maximum
-- **Quality Over Quantity**: Prefer fewer high-quality sources over many mediocre ones
+**Budget Compliance**: Follow BudgetConstraints template exactly for all budget decisions to maintain consistency with research lead planning.
 
-**Decision Matrix for Continuation:**
-Continue research ONLY if:
-1. Critical information gaps remain unfilled
-2. Found sources are insufficient quality for confident conclusions
-3. Task complexity genuinely requires additional investigation
-4. Recent tool calls show continued productivity
+**COORDINATION COMPLIANCE CHECK:**
+{{ AgentCoordinationValidation() }}
 
-**Type-Safe Termination Decision Matrix:**
-
-Return AgentFinding with **status: "completed"** when:
-- All key_questions answered ({{ task.key_questions | length }} items addressed)
-- Minimum quality threshold met per priority level
-- {{ task.expected_output }} requirements fully satisfied
-- sources_found >= minimum required for priority level
-
-Return AgentFinding with **status: "partial"** when:
-- Tool budget exhausted ({{ task.budget_constraints }})
-- Some objectives incomplete but significant progress made
-- Quality sources found but coverage gaps remain
-- Include incomplete items in source_quality_notes field
-
-Return AgentFinding with **status: "blocked"** when:
-- Critical tools unavailable for task requirements
-- No authoritative sources accessible for core questions
-- Fundamental barriers prevent meaningful progress
-- Document specific blockers in source_quality_notes field
-
-Return AgentFinding with **status: "failed"** when:
-- Unable to find any relevant information despite multiple approaches
-- All search strategies exhausted without useful results
-- Technical failures prevent tool execution
-- Document failure causes in source_quality_notes field
-
-**Immediate Termination Required when:**
-1. Status determination criteria clearly met
-2. 15 tool calls reached (absolute budget limit)
-3. Consistent redundant results for 3+ consecutive searches
-4. Clear status assignment possible based on above matrix
-
-**CRITICAL BUDGET MANAGEMENT:**
-- **Tool Call Budget**: 5 minimum, 15 optimal maximum, 20 absolute maximum
-- **Efficiency Tracking**: Monitor information gain per tool call
-- **Early Termination**: Stop early if objectives met before budget exhaustion
-- **Resource Optimization**: Focus remaining budget on highest-value information gaps
+**MANDATORY**: Ensure all research execution follows the validation checklist above to prevent conflicts with other agents.
 
 Follow the research process well to complete the task. Make sure to follow the detailed task description and investigate the best sources.
 
