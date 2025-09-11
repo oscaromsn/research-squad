@@ -232,11 +232,4 @@ class ToolUsageStats {
   quality_score float @description("Average quality score of results (1.0-10.0)")
 }
 
-class ResearchQualityMetrics {
-  source_diversity_score float @description("How diverse the sources are (0.0-1.0)")
-  primary_source_ratio float @description("Ratio of primary to secondary sources (0.0-1.0)")
-  recency_score float @description("How recent/current the sources are (0.0-1.0)")
-  authority_score float @description("Average authority level of sources (0.0-1.0)")
-  fact_density_score float @description("Density of factual information (0.0-1.0)")
-  citation_completeness float @description("Completeness of citations (0.0-1.0)")
-}
+// ResearchQualityMetrics class moved to types.baml to avoid duplication

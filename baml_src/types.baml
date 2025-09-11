@@ -166,6 +166,99 @@ class QueryContext {
   user_location string? @description("User's geographic location for relevant queries")
   current_date string @description("Current date for temporal context")
   available_tools string[] @description("List of available tools for the research")
+  tool_availability ToolAvailability? @description("Detailed tool availability assessment")
   session_state string? @description("Previous clarifications or context from the session")
   user_preferences string? @description("Any user preferences or specific requirements")
+}
+
+// ============================================================================
+// MEMORY MANAGEMENT AND CONTEXT PERSISTENCE
+// ============================================================================
+
+class MemorySnapshot {
+  query string @description("Original user query")
+  strategy_summary string @description("Compressed strategy description") 
+  key_findings string[] @description("Critical findings to preserve")
+  remaining_tasks string[] @description("Tasks yet to complete")
+  constraints string[] @description("Important boundaries and limits")
+  timestamp string @description("When snapshot was taken")
+  context_size_tokens int @description("Size of context when snapshot was taken")
+  completion_percentage int @description("Estimated completion percentage (0-100)")
+}
+
+class ResearchCompletion {
+  final_report string @description("Complete synthesized research report")
+  total_sources_used int @description("Number of sources consulted across all agents")
+  total_tool_calls int @description("Total tool calls executed")
+  research_quality_score int @description("Overall quality assessment (1-10)")
+  completion_status "success" | "partial" | "failed" | "interrupted" @description("Final completion status")
+  limitations string[] @description("Any limitations or gaps in the research")
+  citations_needed bool @description("Whether citations need to be added by Citations Agent")
+}
+
+// ============================================================================
+// TOOL AVAILABILITY AND INTEGRATION
+// ============================================================================
+
+class ToolAvailability {
+  core_tools string[] @description("Always available: web_search, web_fetch, complete_task")
+  internal_tools string[] @description("Organization tools: google_drive_search, gmail_search, etc")
+  integration_tools string[] @description("Third-party integrations: slack_search, etc")
+  tool_priority map<string, int> @description("Priority order for tool usage (1-10)")
+  required_usage map<string, string> @description("Tools that must be used for certain query types")
+  has_internal_context bool @description("Whether internal organizational context is available")
+}
+
+class InternalToolContext {
+  has_google_drive bool @description("Google Drive search available")
+  has_gmail bool @description("Gmail search available") 
+  has_gcal bool @description("Google Calendar search available")
+  has_slack bool @description("Slack search available")
+  priority_for_internal "google_drive" | "gmail" | "slack" | "mixed" @description("Primary internal tool to use")
+  usage_instructions string @description("Specific instructions for using internal tools")
+}
+
+// ============================================================================
+// PARALLEL EXECUTION AND COORDINATION
+// ============================================================================
+
+class ParallelTaskBatch {
+  batch_id string @description("Unique identifier for this batch of parallel tasks")
+  tasks SubagentTask[] @description("Tasks to be executed in parallel")
+  execution_order "simultaneous" | "priority_based" | "dependency_aware" @description("How to execute these tasks")
+  max_concurrent_agents int @description("Maximum number of agents to run simultaneously")
+  estimated_completion_time_minutes int @description("Expected time for batch completion")
+  coordination_strategy string @description("How agents should coordinate if needed")
+}
+
+class ResearchOutput {
+  content string @description("Main research content")
+  format "markdown" | "structured_report" | "executive_summary" @description("Output format")
+  confidence_level "high" | "medium" | "low" @description("Confidence in findings")
+  source_quality_distribution map<string, int> @description("Distribution of source quality scores")
+  requires_citations bool @description("Whether citations need to be added")
+  metadata ResearchOutputMetadata @description("Additional metadata about the research")
+}
+
+class ResearchOutputMetadata {
+  research_depth "surface" | "moderate" | "comprehensive" | "exhaustive" @description("Depth of research conducted")
+  coverage_completeness int @description("Percentage of query aspects covered (0-100)")
+  novel_insights_found bool @description("Whether novel insights were discovered")
+  conflicting_information_detected bool @description("Whether conflicting sources were found")
+  additional_research_recommended bool @description("Whether more research would be beneficial")
+}
+
+// ============================================================================
+// QUALITY METRICS AND VALIDATION
+// ============================================================================
+
+class ResearchQualityMetrics {
+  source_diversity float @description("How varied are the sources (0.0-1.0)")
+  primary_source_ratio float @description("Percentage of primary vs secondary sources (0.0-1.0)")
+  recency_score float @description("How current/relevant is the information (0.0-1.0)")
+  authority_score float @description("Average credibility and expertise of sources (0.0-1.0)")
+  fact_density float @description("Information richness and specific data content (0.0-1.0)")
+  citation_completeness float @description("How well sources support claims (0.0-1.0)")
+  research_efficiency float @description("Tool usage efficiency (0.0-1.0)")
+  overall_quality_score float @description("Combined quality assessment (0.0-10.0)")
 }
