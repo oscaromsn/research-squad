@@ -140,10 +140,32 @@ class ResearchDecision {
   suggested_clarifications string[] @description("Optional clarifying questions to ask the user")
   estimated_complexity "straightforward" | "breadth_first" | "depth_first" | "high_complexity" @description("Initial complexity estimate")
   recommended_approach string? @description("Recommended research approach if research is needed")
+  tool_priority "launch_extended_search_task" | "web_search" | "none" @description("Which tool should be used - default is launch_extended_search_task")
+  requires_clarification bool @description("Whether to ask clarifying questions before proceeding")
+  research_command string? @description("Full command to pass to launch_extended_search_task with all context")
 }
 
 class ClarificationRequest {
   questions string[] @description("Specific clarifying questions to ask the user")
   reasoning string @description("Why these clarifications are needed")
   max_questions int @description("Maximum number of questions (should be 3 or fewer)")
+  follow_up_action "launch_research_immediately" | "await_further_input" @description("What to do after clarification")
+  research_command_template string @description("Template for research command after clarification")
+}
+
+class ResearchAction {
+  action "ask_clarifications" | "launch_research" | "simple_response" @description("Next action to take")
+  clarification_questions string[]? @description("Questions if asking clarifications")
+  research_command string? @description("Full command for research launch with complete user context")
+  simple_response string? @description("Direct response for simple queries")
+  reasoning string @description("Explanation of why this action was chosen")
+  user_intent string @description("Understood user intent and expectations")
+}
+
+class QueryContext {
+  user_location string? @description("User's geographic location for relevant queries")
+  current_date string @description("Current date for temporal context")
+  available_tools string[] @description("List of available tools for the research")
+  session_state string? @description("Previous clarifications or context from the session")
+  user_preferences string? @description("Any user preferences or specific requirements")
 }
