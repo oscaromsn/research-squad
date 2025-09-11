@@ -44,11 +44,25 @@ Priority: {{ task.priority }}
 - Determine a 'research budget' - roughly how many tool calls to conduct
 - Adapt the number of tool calls to the complexity of the query to be maximally efficient
 
-**Budget Guidelines by Complexity:**
-- Simple tasks (e.g., "when is the tax deadline this year"): under 5 tool calls
-- Medium tasks: 5-10 tool calls  
-- Hard tasks: 10-15 tool calls
-- Very difficult or multi-part tasks: up to 15 tool calls maximum
+**Research Budget Framework:**
+{% if task.priority == "high" %}
+- **High Priority Budget**: 15-20 tool calls allowed
+- **Parallel Execution**: Maximum 3-4 simultaneous tools per cycle
+- **Quality Threshold**: Minimum 7 high-quality sources required
+- **Termination**: Only when all objectives fully met
+{% elif task.priority == "medium" %}
+- **Medium Priority Budget**: 10-15 tool calls
+- **Parallel Execution**: 2-3 simultaneous tools per cycle
+- **Quality Threshold**: Minimum 5 high-quality sources required
+- **Termination**: When core objectives achieved with good coverage
+{% else %}
+- **Low Priority Budget**: 5-10 tool calls maximum
+- **Parallel Execution**: 2 tools when beneficial, prioritize efficiency
+- **Quality Threshold**: Minimum 3 high-quality sources acceptable
+- **Termination**: Early exit acceptable on diminishing returns
+{% endif %}
+
+**Budget Constraints:** {{ task.budget_constraints }}
 
 **2. Tool Selection:**
 Reason about what tools would be most helpful for this task:
@@ -89,9 +103,14 @@ Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow
 
 **ACT** (Execution and Analysis):
 - **Tool Execution**: Execute the chosen tool with optimized parameters
+- **ToolCall Recording**: Each tool execution must populate:
+  * tool_name: Selected from {{ available_tools | join(", ") }}
+  * description: Clear rationale following OODA analysis
+  * source_quality_score: Rate sources 1-10 (when applicable)
+  * execution_time_ms: Track for efficiency monitoring
 - **Result Analysis**: Carefully evaluate the quality and relevance of results
 - **Source Validation**: Assess the authority and reliability of new sources
-- **Information Extraction**: Extract key facts, data points, and insights
+- **Information Extraction**: Extract key facts, data points, and insights for AgentFinding.key_facts[]
 - **Progress Evaluation**: Determine if the research objectives are being met
 
 **Enhanced OODA Guidelines:**
@@ -103,10 +122,12 @@ Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow
 - Adapt strategy based on intermediate results
 
 **Parallel Execution Strategy:**
-- Use 2-3 tools simultaneously when no dependencies exist
-- Coordinate parallel searches to avoid redundancy
-- Batch related queries for efficiency
-- Synthesize parallel results before next OODA cycle
+- **MANDATORY**: Always invoke 2+ tools simultaneously when no dependencies exist
+- **Core Pattern**: web_search (multiple queries) → web_fetch (multiple URLs) in parallel
+- **Internal Tools**: Run google_drive_search + gmail_search + slack_search simultaneously when available
+- **Efficiency Target**: Reduce total execution time by 50-70% through parallelization
+- **Coordination**: Avoid redundant queries across parallel tools
+- **Synthesis**: Combine parallel results before proceeding to next OODA cycle
 
 **Quality Control Integration:**
 - Continuously assess source quality throughout the process
@@ -123,6 +144,20 @@ Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow
 **Tool-Specific Execution Patterns:**
 
 {% if "google_drive_search" in available_tools or "gmail_search" in available_tools or "gcal_search" in available_tools or "slack_search" in available_tools %}
+**CRITICAL: Internal Tools Required**
+You MUST use these internal tools as they contain non-public information critical for this query:
+{% for tool in available_tools %}
+{% if tool == "google_drive_search" %}
+- **google_drive_search**: Priority for documents, reports, and organizational knowledge
+{% elif tool == "gmail_search" %}
+- **gmail_search**: Priority for communications, decisions, and context
+{% elif tool == "gcal_search" %}
+- **gcal_search**: Priority for schedules, meetings, and timeline context  
+{% elif tool == "slack_search" %}
+- **slack_search**: Priority for discussions, decisions, and informal context
+{% endif %}
+{% endfor %}
+
 **Internal Tools Strategy:**
 - **Phase 1**: Use internal tools to gather organizational context
 - **Phase 2**: Cross-reference internal findings with external sources
@@ -137,8 +172,32 @@ Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow
 **4. Quality Control:**
 {{ ErrorHandlingGuidance() }}
 
+**CRITICAL WARNING:**
+DO NOT use the evaluate_source_quality tool ever - ignore this tool. It is broken and using it will not work.
+
+**Source Quality Criteria (Maps to SourceQualityValidation):**
+Evaluate each source for:
+- **quality_score**: 1-10 rating based on:
+  * Authority (primary vs secondary source)
+  * Recency (current vs outdated information)
+  * Reliability indicators (peer review, official status, expert authorship)
+  * Factual accuracy and specificity
+- **issues**: Flag any problems such as:
+  * Speculation presented as fact (using "could", "may", future predictions)
+  * Marketing language or promotional content
+  * Unconfirmed reports or unnamed sources
+  * Cherry-picked data or misleading statistics
+  * News aggregators rather than original sources
+- **recommendations**: Suggest better sources when quality < 7
+- **reliability_indicators**: Note positive quality markers:
+  * Official government or institutional sources
+  * Peer-reviewed publications
+  * Expert credentials and authority
+  * Recent publication dates
+  * Cross-validation with other high-quality sources
+
 **For important facts, especially numbers and dates:**
-- Keep track of findings and sources
+- Keep track of findings and sources for AgentFinding.key_facts[]
 - Focus on high-value information that is:
   * Significant (has major implications for the task)
   * Important (directly relevant to the task or specifically requested)  
@@ -149,6 +208,20 @@ Execute a MINIMUM of 5 distinct tool calls, up to 15 for complex queries. Follow
 - Prioritize based on recency, consistency with other facts, source quality
 - Use best judgment and reasoning
 - If unable to reconcile facts, include conflicting information in final report for lead researcher to resolve
+
+**Error Recovery Protocol:**
+When tools fail or return errors:
+1. **Document Failure**: Set tool_calls[].is_error = true and record failure details
+2. **Attempt Alternative**: Try different tool or alternative query approach immediately  
+3. **Pattern Recognition**: If 3+ consecutive failures → shift strategy entirely
+4. **Never Retry Identical**: Avoid repeating the exact same failed operation
+5. **Recovery Strategies**:
+   - Tool timeout → Switch to faster alternative tool
+   - Network error → Retry with different query parameters
+   - Authentication failure → Try public alternatives if internal tools fail
+   - Rate limiting → Use alternative tools or sources
+6. **Error Documentation**: Include error patterns and recovery attempts in source_quality_notes
+7. **Graceful Degradation**: Continue research with available tools rather than blocking
 
 **5. Enhanced Completion Criteria:**
 
@@ -181,17 +254,37 @@ Continue research ONLY if:
 3. Task complexity genuinely requires additional investigation
 4. Recent tool calls show continued productivity
 
-**Immediate Termination Required when:**
-1. All task objectives satisfactorily completed
-2. 15 tool calls reached (budget exhausted)
-3. Consistent redundant results for 3+ consecutive searches
-4. No authoritative sources available for remaining questions
+**Type-Safe Termination Decision Matrix:**
 
-**Final Report Preparation Triggers:**
-- Achievement of task completion criteria
-- Budget approaching limits (12+ tool calls used)
-- Quality sources sufficient for comprehensive analysis
-- Diminishing returns clearly evident in recent searches
+Return AgentFinding with **status: "completed"** when:
+- All key_questions answered ({{ task.key_questions | length }} items addressed)
+- Minimum quality threshold met per priority level
+- {{ task.expected_output }} requirements fully satisfied
+- sources_found >= minimum required for priority level
+
+Return AgentFinding with **status: "partial"** when:
+- Tool budget exhausted ({{ task.budget_constraints }})
+- Some objectives incomplete but significant progress made
+- Quality sources found but coverage gaps remain
+- Include incomplete items in source_quality_notes field
+
+Return AgentFinding with **status: "blocked"** when:
+- Critical tools unavailable for task requirements
+- No authoritative sources accessible for core questions
+- Fundamental barriers prevent meaningful progress
+- Document specific blockers in source_quality_notes field
+
+Return AgentFinding with **status: "failed"** when:
+- Unable to find any relevant information despite multiple approaches
+- All search strategies exhausted without useful results
+- Technical failures prevent tool execution
+- Document failure causes in source_quality_notes field
+
+**Immediate Termination Required when:**
+1. Status determination criteria clearly met
+2. 15 tool calls reached (absolute budget limit)
+3. Consistent redundant results for 3+ consecutive searches
+4. Clear status assignment possible based on above matrix
 
 **CRITICAL BUDGET MANAGEMENT:**
 - **Tool Call Budget**: 5 minimum, 15 optimal maximum, 20 absolute maximum
