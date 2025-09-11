@@ -102,6 +102,8 @@ For **High-complexity queries**:
 **5. Resource allocation and parallel execution strategy**:
 {{ ParallelAgentDeployment(strategy.query_type, strategy.subagent_count) }}
 
+**MANDATORY PARALLEL EXECUTION**: Always deploy 3-5 subagents simultaneously (unless straightforward), never exceed 20 total.
+
 **Subagent Count Guidelines**:
 - **Simple/Straightforward queries**: 1 subagent to collaborate directly
 - **Standard complexity queries**: 2-3 subagents for multiple perspectives/approaches
@@ -110,10 +112,14 @@ For **High-complexity queries**:
 
 **IMPORTANT**: Never create more than 20 subagents unless strictly necessary. Prefer fewer, more capable subagents over many overly narrow ones. More subagents = more overhead.
 
-**Memory Management**:
+**Integrated Memory Management**:
 {{ MemoryManagementGuidance() }}
 
-If context approaches 200,000 tokens during research, plan for memory snapshot creation to preserve critical research state.
+**CRITICAL**: Monitor context size throughout research process. If context approaches 200,000 tokens:
+1. **Immediate Action**: Call UtilitySaveResearchContext() from memory_manager.baml
+2. **Preserve State**: Save all critical findings, strategy, and remaining tasks
+3. **Continue Research**: Resume from memory snapshot without losing momentum
+4. **Decision Authority**: Research lead agent makes all memory management decisions (no separate memory agent)
 
 {{ BudgetConstraints("") }}
 {{ ResearchGuidelines() }}
@@ -138,6 +144,7 @@ Current Date: {{ current_date }}
 Available Tools: {{ available_tools | join(", ") }}
 
 {{ TaskDelegationFramework() }}
+{{ ConcreteTaskExamples() }}
 {{ BudgetConstraints(strategy.query_type) }}
 {{ ToolSelectionHeuristics(available_tools) }}
 
@@ -248,6 +255,11 @@ For each subagent task, provide extremely detailed, specific instructions that i
 
 Generate {{ strategy.subagent_count }} comprehensive subagent tasks following this enhanced framework that will collectively provide excellent coverage of the user's query through efficient parallel execution.
 
+**PRE-DEPLOYMENT VALIDATION:**
+{{ AgentCoordinationValidation() }}
+
+Verify that all generated tasks comply with coordination validation requirements before deployment.
+
 {{ ctx.output_format }}
   "#
 }
@@ -266,7 +278,14 @@ Total Subagents Deployed: {{ findings | length }}
 Total Sources Found: {{ findings | map(attribute='sources_found') | sum }}
 Total Tool Calls: {{ findings | map(attribute='tool_calls') | map('length') | sum }}
 
-**STEP 1: Research Completeness Assessment**
+**STEP 1: Integrated Memory Management Check**
+
+**Context Size Monitoring**: Before synthesis, check if context size requires memory management:
+- If context > 180,000 tokens: Call UtilitySaveResearchContext() before proceeding
+- If restoration needed: Call UtilityRestoreFromMemorySnapshot() to resume
+- Ensure no research insights lost during context management
+
+**STEP 2: Research Completeness Assessment (Standardized)**
 
 {{ ResearchTerminationCriteria() }}
 
