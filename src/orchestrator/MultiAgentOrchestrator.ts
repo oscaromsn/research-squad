@@ -247,7 +247,12 @@ export class MultiAgentOrchestrator {
     availableTools: string[]
   ): Promise<SubagentTask[]> {
     try {
-      const tasks = await b.GenerateSubagentTasks(strategy, query, currentDate, availableTools);
+      const tasks = await b.GenerateSubagentTasks(
+        strategy,
+        query,
+        currentDate,
+        availableTools
+      );
 
       // Validate each task
       tasks.forEach((task) => this.validator.validateSubagentTask(task));
