@@ -1,11 +1,19 @@
-// Memory Manager Agent - Handles context persistence and compression for long research sessions
-// Provides specialized memory management capabilities for the multi-agent research system
+// Memory Management Utility Functions - Support for context persistence and compression
+// These utility functions are called by the research lead agent when context approaches limits
+//
+// IMPORTANT USAGE NOTES:
+// - These are NOT independent agent functions - they are utilities integrated into research_lead.baml
+// - The research lead agent calls these functions directly when context size approaches 200k tokens
+// - Memory management decisions are made by the research lead agent, not by a separate memory agent
+//
+// INTEGRATION PATTERN:
+// research_lead.baml checks context size → calls UtilitySaveResearchContext() → continues research
 
 // ============================================================================
 // MEMORY COMPRESSION AND PERSISTENCE
 // ============================================================================
 
-function CompressResearchState(findings: AgentFinding[], strategy: ResearchStrategy, query: string, context_tokens: int) -> MemorySnapshot {
+function UtilityCompressResearchState(findings: AgentFinding[], strategy: ResearchStrategy, query: string, context_tokens: int) -> MemorySnapshot {
   client CustomSonnet
   prompt #"
 Compress the current research state into an efficient memory snapshot that preserves all critical information while reducing context size.
@@ -67,7 +75,7 @@ Create a compressed memory snapshot that:
   "#
 }
 
-function RestoreFromSnapshot(snapshot: MemorySnapshot, additional_context: string?) -> ResearchCompletion {
+function UtilityRestoreFromSnapshot(snapshot: MemorySnapshot, additional_context: string?) -> ResearchCompletion {
   client CustomSonnet
   prompt #"
 Restore research session from compressed memory snapshot and determine the optimal path to completion.
@@ -130,7 +138,7 @@ Determine the optimal completion strategy and provide detailed guidance for fina
   "#
 }
 
-function PruneRedundantFindings(findings: AgentFinding[], quality_threshold: float) -> AgentFinding[] {
+function UtilityPruneRedundantFindings(findings: AgentFinding[], quality_threshold: float) -> AgentFinding[] {
   client CustomSonnet
   prompt #"
 Analyze agent findings to identify and remove redundant information while preserving all unique insights and high-quality discoveries.
@@ -194,7 +202,7 @@ Generate a pruned findings list that eliminates redundancy while preserving all 
   "#
 }
 
-function EvaluateMemoryEfficiency(current_context_tokens: int, findings: AgentFinding[], target_compression: float) -> ResearchQualityMetrics {
+function UtilityEvaluateMemoryEfficiency(current_context_tokens: int, findings: AgentFinding[], target_compression: float) -> ResearchQualityMetrics {
   client CustomSonnet
   prompt #"
 Evaluate the memory efficiency of the current research session and recommend optimization strategies.
@@ -262,7 +270,7 @@ Generate comprehensive memory efficiency assessment with actionable optimization
 // CONTEXT OPTIMIZATION AND MANAGEMENT
 // ============================================================================
 
-function OptimizeContextFlow(session_history: ResearchSession[], current_findings: AgentFinding[]) -> ParallelTaskBatch {
+function UtilityOptimizeContextFlow(session_history: ResearchSession[], current_findings: AgentFinding[]) -> ParallelTaskBatch {
   client CustomSonnet
   prompt #"
 Optimize the research context flow by analyzing session history and current findings to determine the most efficient next steps.
@@ -334,7 +342,7 @@ Generate an optimized parallel task batch that maximizes research efficiency whi
   "#
 }
 
-function ArchiveCompletedResearch(session: ResearchSession, compression_level: "minimal" | "standard" | "aggressive") -> MemorySnapshot {
+function UtilityArchiveCompletedResearch(session: ResearchSession, compression_level: "minimal" | "standard" | "aggressive") -> MemorySnapshot {
   client CustomSonnet
   prompt #"
 Archive a completed research session with appropriate compression level for long-term storage and potential future reference.
@@ -426,7 +434,7 @@ Generate a properly archived memory snapshot suitable for long-term storage and 
 // RESEARCH CONTEXT PERSISTENCE AND RESTORATION
 // ============================================================================
 
-function SaveResearchContext(strategy: ResearchStrategy, findings: AgentFinding[], context_size_tokens: int, current_query: string) -> MemorySnapshot {
+function UtilitySaveResearchContext(strategy: ResearchStrategy, findings: AgentFinding[], context_size_tokens: int, current_query: string) -> MemorySnapshot {
   client CustomSonnet
   prompt #"
 The research context is approaching the 200,000 token limit. Create a compressed memory snapshot to preserve critical research state for session continuity.
@@ -476,7 +484,7 @@ Create a comprehensive memory snapshot that will enable seamless research contin
   "#
 }
 
-function RestoreFromMemorySnapshot(snapshot: MemorySnapshot, new_query_context: string) -> ResearchStrategy {
+function UtilityRestoreFromMemorySnapshot(snapshot: MemorySnapshot, new_query_context: string) -> ResearchStrategy {
   client CustomSonnet
   prompt #"
 Restore research session from memory snapshot and develop strategy for completing the remaining work.
@@ -533,7 +541,7 @@ Generate an updated research strategy that seamlessly continues from the memory 
 // TOOL PRIORITIZATION AND BUDGET VALIDATION
 // ============================================================================
 
-function DetermineToolPriority(query: string, available_tools: string[], findings: AgentFinding[]) -> ToolAvailability {
+function UtilityDetermineToolPriority(query: string, available_tools: string[], findings: AgentFinding[]) -> ToolAvailability {
   client CustomSonnet
   prompt #"
 Analyze the query and current research progress to determine optimal tool prioritization and usage strategy.
@@ -573,7 +581,7 @@ Total Sources Found: {{ findings | map(attribute='sources_found') | sum }}
 
 **Priority Assignment Guidelines**:
 - **Priority 1-3**: Must-use tools for this specific query
-- **Priority 4-6**: Helpful tools for comprehensive coverage  
+- **Priority 4-6**: Helpful tools for comprehensive coverage
 - **Priority 7-10**: Optional tools for additional perspectives
 
 **Usage Requirements:**
@@ -586,7 +594,7 @@ Generate a comprehensive tool availability assessment with clear prioritization 
   "#
 }
 
-function ValidateResearchBudget(strategy: ResearchStrategy, current_tool_calls: int, findings: AgentFinding[]) -> ResearchBudget {
+function UtilityValidateResearchBudget(strategy: ResearchStrategy, current_tool_calls: int, findings: AgentFinding[]) -> ResearchBudget {
   client CustomSonnet
   prompt #"
 Validate current research budget and determine if additional tool calls are justified or if research should be terminated.
@@ -629,7 +637,7 @@ Completed Agents: {{ findings | length }}
 Based on {{ strategy.query_type }} complexity:
 - Straightforward: 5-15 total tool calls
 - Breadth-first: 20-75 total tool calls (2-5 agents × 10-15 each)
-- Depth-first: 30-75 total tool calls (3-5 agents × 10-15 each)  
+- Depth-first: 30-75 total tool calls (3-5 agents × 10-15 each)
 - High-complexity: 50-300 total tool calls (5-20 agents × 10-15 each)
 
 Provide updated budget assessment with termination or continuation recommendation.
