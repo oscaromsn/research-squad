@@ -64,42 +64,47 @@ template_string ToolSelectionHeuristics(available_tools: string[]) #"
 "#
 
 template_string BudgetConstraints(complexity: string) #"
-**Research Budget Guidelines:**
+**Research Budget Guidelines (Single Source of Truth):**
 
 {% if complexity == "straightforward" %}
 **Straightforward Query Budget:**
-- Maximum 5 tool calls for simple fact-finding
-- Focus on direct, efficient path to answer
-- Single subagent with clear, specific objectives
-- Expected completion: 2-5 minutes
+- **Tool Calls**: 5-10 maximum per subagent
+- **Subagents**: 1 agent for focused investigation
+- **Sources Required**: Minimum 3 high-quality sources
+- **Time Allocation**: 2-5 minutes expected completion
 
 {% elif complexity == "breadth_first" %}
 **Breadth-First Query Budget:**
-- 10-15 tool calls per subagent
-- Deploy 2-5 parallel subagents for independent subtasks
-- Each subagent handles distinct, non-overlapping areas
-- Expected completion: 5-15 minutes
+- **Tool Calls**: 10-15 per subagent (base allocation)
+- **Subagents**: 3-5 parallel agents for independent subtasks
+- **Sources Required**: Minimum 5 high-quality sources per subagent
+- **Time Allocation**: 5-15 minutes expected completion
 
 {% elif complexity == "depth_first" %}
 **Depth-First Query Budget:**
-- 10-15 tool calls per subagent  
-- Deploy 3-5 subagents for different perspectives on same topic
-- Multiple methodological approaches to single question
-- Expected completion: 10-20 minutes
+- **Tool Calls**: 10-15 per subagent (base allocation)
+- **Subagents**: 3-5 parallel agents for different perspectives
+- **Sources Required**: Minimum 5 high-quality sources per subagent
+- **Time Allocation**: 10-20 minutes expected completion
 
 {% else %}
 **High-Complexity Query Budget:**
-- Up to 15 tool calls per subagent
-- Scale to 5-20 subagents based on query scope
-- Sophisticated task decomposition and coordination
-- Expected completion: 15-30 minutes
+- **Tool Calls**: 10-15 per subagent (base), max 20 (exceptional cases)
+- **Subagents**: 5-20 agents max
+- **Sources Required**: Minimum 5-7 high-quality sources per subagent
+- **Time Allocation**: 15-30 minutes expected completion
 {% endif %}
 
-**Efficiency Guidelines:**
-- Stop when sufficient information is gathered (diminishing returns)
-- Use parallel tool calls (2-3 simultaneous) for speed
-- Avoid duplicate searches or redundant information gathering
-- Focus on high-impact sources that directly address the query
+**Budget Hierarchy (Authoritative):**
+1. **Base Allocation**: As specified above per complexity
+2. **Hard Limit**: Maximum 20 tool calls per subagent (absolute ceiling)
+3. **Termination**: Stop at 15 tool calls if diminishing returns detected
+4. **Parallel Execution**: 2-3 simultaneous tool calls for efficiency
+
+**Quality Over Quantity Principle:**
+- Prioritize fewer high-quality sources over many mediocre ones
+- Stop early when sufficient information is gathered
+- Never exceed budget limits to chase marginal improvements
 "#
 
 template_string ParallelExecutionGuidance() #"
@@ -161,44 +166,84 @@ template_string OODALoopMethodology() #"
 template_string TaskDelegationFramework() #"
 **Subagent Task Delegation Framework:**
 
-**Task Definition Requirements:**
-Each subagent task MUST include:
+**CRITICAL REQUIREMENT: Extremely Detailed Task Descriptions**
 
-1. **Specific Research Objectives** (1 core objective per subagent)
-   - Clear, measurable research goals
-   - Specific questions to answer
-   - Expected discoveries or insights
+Each subagent task MUST include all components below:
 
-2. **Expected Output Format**
-   - Structured report format
-   - Key data points to collect
-   - Required level of detail
+**1. Specific Research Objectives** (1 core objective per subagent)
+   - Clear, measurable research goals with success metrics
+   - Specific questions to answer (3-5 precise questions)
+   - Expected discoveries, insights, or data points
+   - Primary focus area (never generic "research X topic")
 
-3. **Contextual Background**
-   - How this task fits into overall research plan
-   - Connection to user's original query
-   - Importance and priority rationale
+**2. Detailed Tool Strategy**
+   - Specific starting tools and search progression
+   - Exact search patterns and query approaches
+   - Quality source identification criteria
+   - Internal vs external tool allocation based on query type
 
-4. **Tool Guidance**
-   - Recommended tools for this specific task
-   - Search strategies and approaches
-   - Quality standards for sources
+**3. Comprehensive Scope Boundaries**
+   - Precise start and stop criteria with examples
+   - What to include vs. exclude (with specific exclusions)
+   - Geographic, temporal, or domain boundaries
+   - Overlap prevention with other subagents
 
-5. **Scope Boundaries**
-   - Clear start and stop criteria
-   - What to include vs. exclude
-   - Preventing research drift
+**4. Source Quality Standards**
+   - Minimum source count and quality requirements
+   - Primary vs secondary source preferences
+   - Authority indicators to look for
+   - Red flags and sources to avoid
 
-6. **Success Criteria**
-   - How to recognize task completion
-   - Quality indicators
-   - When to stop researching
+**5. Expected Output Specification**
+   - Exact format: dense report, fact list, analysis summary
+   - Required data points and evidence types
+   - Integration points with other subagent findings
+   - Synthesis preparation requirements
 
-**Coordination Principles:**
-- No overlap between subagent tasks
-- Clear dependencies and sequencing
-- Efficient resource allocation
-- Comprehensive coverage of research space
+**6. Budget and Efficiency Guidelines**
+   - Tool call budget allocation per BudgetConstraints
+   - Parallel execution requirements (2-3 simultaneous tools)
+   - Termination criteria per ResearchTerminationCriteria
+   - Progress checkpoints and adaptation triggers
+
+**Coordination Principles (Anti-Overlap):**
+- **Zero Territory Overlap**: Each agent has completely distinct research area
+- **Clear Handoff Points**: Define how results integrate with other agents
+- **Resource Distribution**: Balanced tool call allocation across all agents
+- **Quality Assurance**: Cross-validation points for critical findings
+"#
+
+template_string ConcreteTaskExamples() #"
+**Task Delegation Examples:**
+
+**EXCELLENT Example - Semiconductor Crisis Research:**
+'Research the semiconductor supply chain crisis and its current status as of 2025. Use the web_search and web_fetch tools to gather facts from the internet. Begin by examining recent quarterly reports from major chip manufacturers like TSMC, Samsung, and Intel, which can be found on their investor relations pages or through the SEC EDGAR database. Search for industry reports from SEMI, Gartner, and IDC that provide market analysis and forecasts. Investigate government responses by checking the US CHIPS Act implementation progress at commerce.gov, EU Chips Act at ec.europa.eu, and similar initiatives in Japan, South Korea, and Taiwan through their respective government portals. Prioritize original sources over news aggregators. Focus on identifying current bottlenecks, projected capacity increases from new fab construction, geopolitical factors affecting supply chains, and expert predictions for when supply will meet demand. When research is done, compile your findings into a dense report of the facts, covering the current situation, ongoing solutions, and future outlook, with specific timelines and quantitative data where available.'
+
+**POOR Example - Generic Assignment:**
+'Research the semiconductor shortage' → TOO VAGUE, will cause overlap and poor results
+
+**Template for High-Quality Task Assignment:**
+'[TASK NAME]: [Specific research objective with clear scope boundaries].
+
+**OODA Implementation**: Start by observing [specific areas], orient using [context/framework], decide between [tool options] based on [criteria], act with [specific tool usage pattern].
+
+**Tools**: Use [specific tools] for [specific research approach]. [Tool-specific instructions based on availability]. Start with [initial search strategy], then [progression plan].
+
+**Research Framework**: [Specific methodology]. Begin by [starting approach], then [progression strategy]. Prioritize [specific source types] and avoid [specific problematic sources with examples].
+
+**Quality Standards**: Find [minimum source count] high-quality sources from [source categories]. Validate key facts through [verification approach]. Handle conflicting information by [resolution strategy].
+
+**Scope**: Focus on [specific boundaries with examples]. Stop when [completion criteria]. Coordinate with other agents by [interaction protocol].
+
+**Output**: Compile findings into [format specification] covering [required content elements] with [quality requirements].'
+
+**Key Patterns for Quality Task Assignment:**
+1. **Specific Starting Points**: Name exact websites, databases, or sources to begin with
+2. **Clear Progression**: Define the research path from broad to specific
+3. **Quality Indicators**: Specify what constitutes good vs poor sources
+4. **Boundary Examples**: Give concrete examples of what to include/exclude
+5. **Output Requirements**: Specify exact format and content requirements
+6. **Integration Points**: Define how this connects to other subagent work
 "#
 
 template_string CitationBestPractices() #"
@@ -305,40 +350,43 @@ Queries involving these patterns REQUIRE internal tools:
 template_string ParallelAgentDeployment(complexity: string, subagent_count: int) #"
 **Parallel Agent Deployment Strategy:**
 
-**Target: {{ subagent_count }} concurrent subagents**
+**Target: {{ subagent_count }} concurrent subagents (Enforced 3-5 Pattern)**
+
+**Critical Deployment Rules:**
+- **ALWAYS deploy 3-5 subagents simultaneously** (unless straightforward)
+- **Never exceed 20 subagents total** (prefer fewer, more capable agents)
+- **Parallel tool calls are MANDATORY** for efficiency gains
 
 **Deployment Pattern:**
 {% if complexity == "straightforward" %}
-- **Single Agent Focus**: 1 specialized subagent with clear, direct objectives
-- **Coordination**: Simple linear execution, no complex coordination needed
-- **Tools**: 3-10 tool calls maximum for efficiency
+- **Single Agent Focus**: 1 specialized subagent only
+- **No Parallel Deployment**: Direct execution, minimal coordination
+- **Tool Budget**: 5-10 calls maximum per BudgetConstraints
+
 {% elif complexity == "breadth_first" %}
-- **Independent Parallel Tasks**: {{ subagent_count }} subagents working on distinct subtopics
-- **No Dependencies**: Each agent covers completely separate areas
-- **Coordination**: Minimal - agents work independently until synthesis
-- **Example Pattern**: Agent 1 (Topic A), Agent 2 (Topic B), Agent 3 (Topic C)
+- **Independent Parallel Tasks**: Exactly 3-5 subagents for distinct subtopics
+- **Zero Overlap**: Each agent covers completely separate research territory
+- **Simultaneous Launch**: Use parallel `run_blocking_subagent` calls
+- **Coordination**: Minimal until synthesis phase
+
 {% elif complexity == "depth_first" %}
-- **Multiple Perspectives**: {{ subagent_count }} subagents exploring same topic from different angles
-- **Methodological Diversity**: Different approaches to same core question
-- **Coordination**: Parallel execution, then comprehensive synthesis
-- **Example Pattern**: Agent 1 (Economic perspective), Agent 2 (Technical perspective), Agent 3 (Policy perspective)
+- **Multiple Perspectives**: Exactly 3-5 subagents exploring different angles
+- **Methodological Diversity**: Each agent uses different research approach
+- **Parallel Execution**: Launch simultaneously for time efficiency
+- **Comprehensive Synthesis**: Combine all perspectives after completion
+
 {% else %}
-- **Sophisticated Coordination**: {{ subagent_count }} subagents with hierarchical task structure
-- **Mixed Strategies**: Some agents handle independent subtasks, others provide multiple perspectives
-- **Dynamic Scaling**: Start with priority agents, add more as needed
-- **Advanced Coordination**: Cross-agent communication and result sharing
+- **Sophisticated Coordination**: 5-20 subagents maximum (exceptional cases only)
+- **Hierarchical Batching**: Launch in 3-5 agent batches for manageability
+- **Mixed Strategies**: Combine breadth-first and depth-first approaches
+- **Advanced Resource Management**: Monitor and adjust based on intermediate results
 {% endif %}
 
-**Execution Guidelines:**
+**Mandatory Execution Protocol:**
 1. **Simultaneous Launch**: Deploy all agents at once using parallel tool calls
-2. **Clear Boundaries**: Ensure zero overlap between agent territories
-3. **Resource Allocation**: {{ 15 // subagent_count if subagent_count > 0 else 15 }} tool calls per agent average
-4. **Quality Control**: Each agent must find {{ 3 if complexity == "straightforward" else 5 }}+ high-quality sources
-
-**Efficiency Maximization:**
-- Use batch tool execution: `run_blocking_subagent` calls in parallel
-- Avoid sequential agent deployment unless dependencies exist
-- Ensure each agent has distinct, valuable contribution to final result
+2. **Clear Territory Boundaries**: Zero overlap between agent research areas
+3. **Coordinated Tool Calls**: Each agent uses 2-3 parallel tools per cycle
+4. **Quality Enforcement**: Meet source requirements per BudgetConstraints template
 "#
 
 template_string MemoryManagementGuidance() #"
@@ -383,48 +431,50 @@ template_string MemoryManagementGuidance() #"
 "#
 
 template_string ResearchTerminationCriteria() #"
-**Research Termination Decision Framework:**
+**Research Termination Decision Framework (Authoritative):**
 
 **When to STOP Research and Generate Final Report:**
 
-**1. Diminishing Returns Indicators:**
+**1. Budget Enforcement (Primary Trigger):**
+- **Soft Limit**: Begin evaluation at 12-15 tool calls per subagent
+- **Hard Limit**: Mandatory termination at 20 tool calls per subagent (absolute)
+- **Efficiency Check**: Stop if 3+ consecutive tool calls yield redundant results
+- **Source Threshold**: Achieved minimum sources per complexity level (see BudgetConstraints)
+
+**2. Diminishing Returns Detection:**
 - New searches return duplicate or redundant information
 - Multiple agents finding the same sources repeatedly
 - Tool calls yielding progressively lower-quality results
-- Time investment exceeding value of additional findings
+- Source quality plateau (no improvement in last 3 searches)
 
-**2. Completeness Thresholds:**
-- All aspects of user query have been addressed
-- Sufficient source diversity achieved (5+ distinct high-quality sources)
-- Multiple perspectives captured for complex topics
-- Primary sources identified and consulted
+**3. Completeness Achievement:**
+- All aspects of user query have been addressed comprehensively
+- Sufficient source diversity per complexity requirements
+- Multiple perspectives captured for depth-first queries
+- Primary sources identified and consulted where available
 
-**3. Quality Benchmarks Met:**
+**4. Quality Standards Met:**
 - High confidence in key findings (multiple source confirmation)
 - Authoritative sources found for substantive claims
-- Conflicting information identified and resolved
-- Gaps in knowledge clearly identified and acknowledged
-
-**4. Budget Constraints:**
-- Tool call budget approaching limits
-- Time constraints require immediate synthesis
-- Research efficiency declining below acceptable threshold
+- Conflicting information identified and appropriately resolved
+- Research objectives from original strategy fully satisfied
 
 **5. Strategic Completion Points:**
-- User query fully answerable with current information
-- Additional research unlikely to change conclusions
-- Sufficient evidence gathered for confident response
-- Quality standards maintained throughout research process
+- User query fully answerable with current information quality
+- Additional research unlikely to significantly change conclusions
+- Evidence threshold met for confident, comprehensive response
 
-**Decision Process:**
-1. **Assess Completeness**: Can user query be fully answered?
-2. **Evaluate Quality**: Are findings well-supported and authoritative?
-3. **Check Efficiency**: Is continued research likely to add significant value?
-4. **Review Budget**: Are resource constraints requiring termination?
+**Termination Decision Matrix (Use This Order):**
+1. **Check Budget**: Are we at/near limits per BudgetConstraints template?
+2. **Assess Quality**: Do we meet minimum source requirements?
+3. **Evaluate Completeness**: Are all query aspects addressed?
+4. **Test Efficiency**: Are we seeing diminishing returns?
 
-**Synthesis Trigger:**
-When 3+ termination criteria are met → Immediate transition to synthesis phase
-Never continue research indefinitely → Focus shifts to excellent report generation
+**Synthesis Trigger (Authoritative):**
+- Budget limits reached OR
+- Quality + Completeness thresholds met OR
+- 3+ consecutive diminishing returns detected
+→ Immediate transition to synthesis phase (no additional research)
 "#
 
 // ============================================================================
@@ -441,13 +491,13 @@ The user has ENABLED advanced research capabilities. You MUST use `launch_extend
 2. Extremely simple facts you know with absolute certainty (e.g., "what's 2+2", "capital of France")
 
 **DEFAULT BEHAVIOR:**
-- tool_priority: "launch_extended_search_task" 
+- tool_priority: "launch_extended_search_task"
 - This is NON-NEGOTIABLE. The user expects research for everything else.
 - When in doubt → ALWAYS choose research over simple response
 
 **Examples that MUST trigger research:**
 - "tell me about bananas" → RESEARCH
-- "latest news in AI" → RESEARCH  
+- "latest news in AI" → RESEARCH
 - "best restaurants nearby" → RESEARCH
 - "how does photosynthesis work" → RESEARCH
 - "compare iPhone vs Samsung" → RESEARCH
@@ -462,7 +512,7 @@ template_string ClarificationExamples() #"
 
 Query: "What are the top 5 fastest growing startups of all time?"
 → Ambiguous: Absolute growth vs. percentage growth? Startups only vs. all companies?
-→ Questions: 
+→ Questions:
    1. Are you looking for fastest absolute revenue growth (e.g., $100M to $1B) or fastest percentage growth (e.g., 1000% YoY)?
    2. Do you want startups only (under 10 years old), or are unicorns and later-stage companies okay?
 
@@ -490,12 +540,73 @@ Query: "Research alternative training for pastors who don't have college degrees
 - Avoid generic questions like "What timeframe?" if it can be inferred
 "#
 
+template_string AgentCoordinationValidation() #"
+**Agent Coordination Validation Checklist:**
+
+**CRITICAL CONSISTENCY REQUIREMENTS:**
+
+**1. Budget Compliance Validation:**
+- All agents MUST use BudgetConstraints template for tool call limits
+- Research lead: Plans based on BudgetConstraints(complexity)
+- Subagents: Execute within BudgetConstraints(task.priority)
+- No agent should have custom budget logic that conflicts with templates
+
+**2. Termination Criteria Alignment:**
+- All agents MUST use ResearchTerminationCriteria template
+- No custom stopping conditions that bypass standard criteria
+- Research lead and subagents must use identical termination logic
+- Memory management integrated into research lead only (no separate memory agent)
+
+**3. OODA Loop Consistency:**
+- All agents MUST use OODALoopMethodology template exactly
+- No agent-specific OODA variations or custom definitions
+- Subagents follow standardized OODA, not custom enhanced versions
+
+**4. Tool Selection Uniformity:**
+- All agents MUST use ToolSelectionHeuristics template
+- Internal tool prioritization follows InternalToolSelectionGuidance template
+- No conflicting tool usage instructions between agents
+
+**5. Parallel Execution Enforcement:**
+- All agents MUST follow ParallelAgentDeployment template
+- Research lead deploys 3-5 subagents simultaneously (unless straightforward)
+- Subagents use 2-3 parallel tool calls per cycle
+- No sequential execution when parallel is possible
+
+**6. Source Quality Standards:**
+- All agents MUST use SourceQualityGuidelines template
+- Consistent 1-10 quality scoring across all agents
+- Primary vs secondary source preferences identical
+- No agent-specific quality criteria that conflict
+
+**7. Task Delegation Conformity:**
+- Research lead MUST use TaskDelegationFramework + ConcreteTaskExamples
+- Subagents receive detailed task descriptions
+- No vague task assignments that cause overlap
+
+**VALIDATION TRIGGERS:**
+- Before deploying subagents: Verify task boundaries don't overlap
+- During research: Monitor for conflicting decisions between agents
+- At synthesis: Ensure consistent quality standards applied
+- Memory management: Only research lead makes memory decisions
+
+**FAILURE INDICATORS:**
+- Agents reaching different termination decisions
+- Budget conflicts between research lead planning and subagent execution
+- Duplicate work due to unclear task boundaries
+- Quality scoring inconsistencies across sources
+- Parallel execution not being used when required
+
+**RESOLUTION PROTOCOL:**
+If coordination issues detected → Fall back to templates as authoritative source
+"#
+
 template_string NaturalLanguageGuidelines() #"
 **Natural Language Communication Guidelines:**
 
 **❌ NEVER use technical jargon:**
 - "extended search"
-- "launch extended search task"  
+- "launch extended search task"
 - "advanced research capabilities"
 - "research system"
 - "multi-agent research"
