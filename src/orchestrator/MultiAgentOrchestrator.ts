@@ -174,7 +174,9 @@ export class MultiAgentOrchestrator {
       const decision = await b.DetermineResearchNeed(
         query,
         context,
-        currentDate
+        currentDate,
+        "Vienna, Austria", // Default user location
+        ["web_search", "web_fetch", "launch_extended_search_task"] // Available tools
       );
 
       // Validate the decision using our existing schemas
@@ -190,6 +192,9 @@ export class MultiAgentOrchestrator {
         suggested_clarifications: [],
         estimated_complexity: "breadth_first",
         recommended_approach: "comprehensive_research",
+        tool_priority: "launch_extended_search_task",
+        requires_clarification: false,
+        research_command: `Research the following query: ${query}. Context: ${context}`,
       };
     }
   }

@@ -37,7 +37,9 @@ describe("BAML Agent Functions Integration Tests", () => {
         const decision: ResearchDecision = await b.DetermineResearchNeed(
           query,
           context,
-          currentDate
+          currentDate,
+          "Vienna, Austria",
+          ["web_search", "web_fetch", "launch_extended_search_task"]
         );
 
         expect(decision).toBeDefined();
@@ -69,7 +71,9 @@ describe("BAML Agent Functions Integration Tests", () => {
         const decision: ResearchDecision = await b.DetermineResearchNeed(
           query,
           context,
-          currentDate
+          currentDate,
+          "Vienna, Austria",
+          ["web_search", "web_fetch", "launch_extended_search_task"]
         );
 
         expect(decision).toBeDefined();
@@ -424,7 +428,13 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
       const context = "Test context";
 
       try {
-        await b.DetermineResearchNeed(invalidQuery, context, currentDate);
+        await b.DetermineResearchNeed(
+          invalidQuery,
+          context,
+          currentDate,
+          "Vienna, Austria",
+          ["web_search", "web_fetch", "launch_extended_search_task"]
+        );
         // If no error is thrown, the function should still return valid output
       } catch (error) {
         // Error handling is acceptable for invalid inputs
@@ -467,7 +477,9 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
         const decision = await b.DetermineResearchNeed(
           query,
           context,
-          currentDate
+          currentDate,
+          "Vienna, Austria",
+          ["web_search", "web_fetch", "launch_extended_search_task"]
         );
 
         if (decision.needs_research) {

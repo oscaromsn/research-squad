@@ -93,7 +93,9 @@ async function demonstrateBAMLFunctions() {
     const decision = await b.DetermineResearchNeed(
       "What are the key features of TypeScript 5.0?",
       "Developer asking about programming language updates",
-      new Date().toISOString()
+      new Date().toISOString(),
+      "Vienna, Austria",
+      ["web_search", "web_fetch", "launch_extended_search_task"]
     );
 
     console.log("Research Decision:");
