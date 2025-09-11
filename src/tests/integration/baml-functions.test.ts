@@ -95,7 +95,8 @@ describe("BAML Agent Functions Integration Tests", () => {
         const strategy: ResearchStrategy = await b.PlanResearchStrategy(
           query,
           context,
-          currentDate
+          currentDate,
+          ["web_search", "web_fetch", "complete_task"]
         );
 
         expect(strategy).toBeDefined();
@@ -144,7 +145,8 @@ describe("BAML Agent Functions Integration Tests", () => {
         const tasks: SubagentTask[] = await b.GenerateSubagentTasks(
           strategy,
           query,
-          currentDate
+          currentDate,
+          ["web_search", "web_fetch", "complete_task"]
         );
 
         expect(tasks).toBeDefined();
@@ -457,7 +459,8 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
         await b.GenerateSubagentTasks(
           malformedStrategy,
           "test query",
-          currentDate
+          currentDate,
+          ["web_search", "web_fetch", "complete_task"]
         );
         // Should either fix the input or fail gracefully
       } catch (error) {
@@ -486,12 +489,14 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
           const strategy = await b.PlanResearchStrategy(
             query,
             context,
-            currentDate
+            currentDate,
+            ["web_search", "web_fetch", "complete_task"]
           );
           const tasks = await b.GenerateSubagentTasks(
             strategy,
             query,
-            currentDate
+            currentDate,
+            ["web_search", "web_fetch", "complete_task"]
           );
 
           // All outputs should reference similar methodologies

@@ -119,7 +119,8 @@ async function demonstrateBAMLFunctions() {
       const strategy = await b.PlanResearchStrategy(
         "What are the key features of TypeScript 5.0?",
         "Developer asking about programming language updates",
-        new Date().toISOString()
+        new Date().toISOString(),
+        ["web_search", "web_fetch", "complete_task"]
       );
 
       console.log("Research Strategy:");
@@ -136,7 +137,8 @@ async function demonstrateBAMLFunctions() {
       const tasks = await b.GenerateSubagentTasks(
         strategy,
         "What are the key features of TypeScript 5.0?",
-        new Date().toISOString()
+        new Date().toISOString(),
+        ["web_search", "web_fetch", "complete_task"]
       );
 
       console.log(`Generated ${tasks.length} tasks:`);
