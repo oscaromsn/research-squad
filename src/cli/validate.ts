@@ -1,31 +1,31 @@
 #!/usr/bin/env node
 
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import glob from "fast-glob";
-import { analyzeValidationResults } from "../validation/analyzers/stats-analyzer.js";
+import { analyzeValidationResults } from "../validation/analyzers/stats-analyzer";
 import {
   type HarParseResult,
   parseHarFiles,
-} from "../validation/parsers/har-parser.js";
+} from "../validation/parsers/har-parser";
 // Import validation modules
 import {
   type JsonParseResult,
   parseJsonFiles,
-} from "../validation/parsers/json-parser.js";
+} from "../validation/parsers/json-parser";
 import {
   consoleReporter,
   reportParsingResults,
   reportToolStatistics,
   reportValidationSummary,
-} from "../validation/reporters/console-reporter.js";
-import { jsonReporter } from "../validation/reporters/json-reporter.js";
+} from "../validation/reporters/console-reporter";
+import { jsonReporter } from "../validation/reporters/json-reporter";
 import {
   type ValidationResult,
   validateToolInputs,
-} from "../validation/validators/tool-validator.js";
+} from "../validation/validators/tool-validator";
 
 // ============================================================================
 // CLI INTERFACE
@@ -37,6 +37,198 @@ interface GlobalOptions {
   verbose: boolean;
   quiet: boolean;
   outputDir?: string;
+}
+
+// ============================================================================
+// HELPER FUNCTIONS FOR VALIDATION WORKFLOW
+// ============================================================================
+
+async function discoverFiles(
+  logPath: string,
+  includeHar: boolean,
+  verbose: boolean
+): Promise<{ jsonFiles: string[]; harFiles: string[] }> {
+  if (verbose) {
+    console.log(chalk.cyan("📁 Discovering files..."));
+  }
+
+  const jsonFiles = await glob("**/*.json", {
+    cwd: logPath,
+    absolute: true,
+    ignore: ["**/node_modules/**", "**/dist/**"],
+  });
+
+  const harFiles = includeHar
+    ? await glob("**/*.har", {
+        cwd: logPath,
+        absolute: true,
+        ignore: ["**/node_modules/**", "**/dist/**"],
+      })
+    : [];
+
+  if (verbose) {
+    console.log(`  Found ${jsonFiles.length} JSON files`);
+    console.log(`  Found ${harFiles.length} HAR files`);
+  }
+
+  return { jsonFiles, harFiles };
+}
+
+async function parseLogFiles(
+  jsonFiles: string[],
+  harFiles: string[],
+  quiet: boolean
+): Promise<{
+  jsonResults: JsonParseResult[];
+  harResults: HarParseResult[] | undefined;
+}> {
+  // Parse JSON files
+  if (!quiet) {
+    console.log(chalk.cyan("\n📄 Parsing JSON research session files..."));
+  }
+
+  const jsonResults: JsonParseResult[] = [];
+  let jsonFileIndex = 0;
+  for (const filePath of jsonFiles) {
+    jsonFileIndex++;
+    if (!quiet) {
+      consoleReporter.reportProgress(
+        jsonFileIndex,
+        jsonFiles.length,
+        "Parsing JSON files"
+      );
+    }
+    const result = await parseJsonFiles([filePath]);
+    jsonResults.push(...result);
+  }
+
+  // Parse HAR files (if requested)
+  let harResults: HarParseResult[] | undefined;
+  if (harFiles.length > 0) {
+    if (!quiet) {
+      console.log(chalk.cyan("\n🌐 Parsing HAR archive files..."));
+    }
+
+    harResults = [];
+    let harFileIndex = 0;
+    for (const filePath of harFiles) {
+      harFileIndex++;
+      if (!quiet) {
+        consoleReporter.reportProgress(
+          harFileIndex,
+          harFiles.length,
+          "Parsing HAR files"
+        );
+      }
+      const result = await parseHarFiles([filePath]);
+      harResults.push(...result);
+    }
+  }
+
+  return { jsonResults, harResults };
+}
+
+function validateToolCalls(
+  jsonResults: JsonParseResult[],
+  quiet: boolean
+): ValidationResult[] {
+  const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
+
+  if (!quiet) {
+    console.log(
+      chalk.cyan(`\n✅ Validating ${allToolCalls.length} tool calls...`)
+    );
+  }
+
+  const validationResults: ValidationResult[] = [];
+  allToolCalls.forEach((toolCall, index) => {
+    if (!quiet && index % 100 === 0) {
+      consoleReporter.reportProgress(
+        index + 1,
+        allToolCalls.length,
+        "Validating tool calls"
+      );
+    }
+
+    const result = validateToolInputs([
+      {
+        toolName: toolCall.toolName,
+        toolInput: toolCall.toolInput,
+        metadata: {
+          sourceFile: toolCall.metadata.sourceFile,
+          agentName: toolCall.metadata.agentName,
+        },
+      },
+    ]);
+
+    validationResults.push(...result);
+  });
+
+  return validationResults;
+}
+
+async function generateReports(
+  format: "console" | "json" | "both",
+  stats: ReturnType<typeof analyzeValidationResults>,
+  validationResults: ValidationResult[],
+  jsonResults: JsonParseResult[],
+  harResults: HarParseResult[] | undefined,
+  options: {
+    samples: number;
+    outputReport: string | undefined;
+    outputDir: string | undefined;
+    quiet: boolean;
+  }
+): Promise<void> {
+  if (format === "console" || format === "both") {
+    if (!options.quiet) {
+      reportValidationSummary(stats);
+      reportToolStatistics(stats.toolStatistics);
+      reportParsingResults(jsonResults, harResults);
+
+      if (options.samples > 0) {
+        consoleReporter.reportValidationSamples(
+          validationResults,
+          options.samples
+        );
+      }
+    }
+  }
+
+  if (format === "json" || format === "both") {
+    const outputPath =
+      options.outputReport ||
+      join(
+        options.outputDir || "./reports",
+        `validation-report-${Date.now()}.json`
+      );
+
+    const fileResults = jsonResults.map((result) => ({
+      filename: result.filename,
+      success: result.success,
+      toolCallCount: result.toolCalls.length,
+      validCount: validationResults.filter(
+        (v) => v.metadata?.sourceFile === result.filename && v.isValid
+      ).length,
+      invalidCount: validationResults.filter(
+        (v) => v.metadata?.sourceFile === result.filename && !v.isValid
+      ).length,
+      errors: result.errors,
+    }));
+
+    const reportPath = await jsonReporter.generateValidationReport(
+      stats,
+      stats.toolStatistics,
+      validationResults,
+      fileResults,
+      outputPath,
+      stats.executionTime
+    );
+
+    if (!options.quiet) {
+      console.log(chalk.green(`\n📊 Report saved to: ${reportPath}`));
+    }
+  }
 }
 
 // ============================================================================
@@ -62,79 +254,26 @@ async function validateCommand(
       );
     }
 
-    // Discover files
-    if (options.verbose) {
-      console.log(chalk.cyan("📁 Discovering files..."));
-    }
-
-    const jsonFiles = await glob("**/*.json", {
-      cwd: logPath,
-      absolute: true,
-      ignore: ["**/node_modules/**", "**/dist/**"],
-    });
-
-    const harFiles = options.includeHar
-      ? await glob("**/*.har", {
-          cwd: logPath,
-          absolute: true,
-          ignore: ["**/node_modules/**", "**/dist/**"],
-        })
-      : [];
-
-    if (options.verbose) {
-      console.log(`  Found ${jsonFiles.length} JSON files`);
-      console.log(`  Found ${harFiles.length} HAR files`);
-    }
+    // 1. Discover files
+    const { jsonFiles, harFiles } = await discoverFiles(
+      logPath,
+      options.includeHar,
+      options.verbose
+    );
 
     if (jsonFiles.length === 0) {
       console.log(chalk.yellow("⚠️  No JSON files found in the specified path"));
       return;
     }
 
-    // Parse JSON files
-    if (!options.quiet) {
-      console.log(chalk.cyan("\n📄 Parsing JSON research session files..."));
-    }
+    // 2. Parse files
+    const { jsonResults, harResults } = await parseLogFiles(
+      jsonFiles,
+      harFiles,
+      options.quiet
+    );
 
-    const jsonResults: JsonParseResult[] = [];
-    let jsonFileIndex = 0;
-    for (const filePath of jsonFiles) {
-      jsonFileIndex++;
-      if (!options.quiet) {
-        consoleReporter.reportProgress(
-          jsonFileIndex,
-          jsonFiles.length,
-          "Parsing JSON files"
-        );
-      }
-      const result = await parseJsonFiles([filePath]);
-      jsonResults.push(...result);
-    }
-
-    // Parse HAR files (if requested)
-    let harResults: HarParseResult[] | undefined;
-    if (options.includeHar && harFiles.length > 0) {
-      if (!options.quiet) {
-        console.log(chalk.cyan("\n🌐 Parsing HAR archive files..."));
-      }
-
-      harResults = [];
-      let harFileIndex = 0;
-      for (const filePath of harFiles) {
-        harFileIndex++;
-        if (!options.quiet) {
-          consoleReporter.reportProgress(
-            harFileIndex,
-            harFiles.length,
-            "Parsing HAR files"
-          );
-        }
-        const result = await parseHarFiles([filePath]);
-        harResults.push(...result);
-      }
-    }
-
-    // Extract tool calls from JSON results
+    // 3. Extract and validate tool calls
     const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
 
     if (allToolCalls.length === 0) {
@@ -142,93 +281,28 @@ async function validateCommand(
       return;
     }
 
-    // Validate tool calls
-    if (!options.quiet) {
-      console.log(
-        chalk.cyan(`\n✅ Validating ${allToolCalls.length} tool calls...`)
-      );
-    }
+    const validationResults = validateToolCalls(jsonResults, options.quiet);
 
-    const validationResults: ValidationResult[] = [];
-    allToolCalls.forEach((toolCall, index) => {
-      if (!options.quiet && index % 100 === 0) {
-        consoleReporter.reportProgress(
-          index + 1,
-          allToolCalls.length,
-          "Validating tool calls"
-        );
-      }
-
-      const result = validateToolInputs([
-        {
-          toolName: toolCall.toolName,
-          toolInput: toolCall.toolInput,
-          metadata: {
-            sourceFile: toolCall.metadata.sourceFile,
-            agentName: toolCall.metadata.agentName,
-          },
-        },
-      ]);
-
-      validationResults.push(...result);
-    });
-
-    // Analyze results
+    // 4. Analyze results
     const executionTime = Date.now() - startTime;
     const stats = analyzeValidationResults(validationResults, executionTime);
 
-    // Generate reports
-    if (options.format === "console" || options.format === "both") {
-      if (!options.quiet) {
-        reportValidationSummary(stats);
-        reportToolStatistics(stats.toolStatistics);
-        reportParsingResults(jsonResults, harResults);
-
-        if (options.samples > 0) {
-          consoleReporter.reportValidationSamples(
-            validationResults,
-            options.samples
-          );
-        }
+    // 5. Generate reports
+    await generateReports(
+      options.format,
+      stats,
+      validationResults,
+      jsonResults,
+      harResults,
+      {
+        samples: options.samples,
+        outputReport: options.outputReport,
+        outputDir: options.outputDir,
+        quiet: options.quiet,
       }
-    }
+    );
 
-    if (options.format === "json" || options.format === "both") {
-      const outputPath =
-        options.outputReport ||
-        path.join(
-          options.outputDir || "./reports",
-          `validation-report-${Date.now()}.json`
-        );
-
-      const fileResults = jsonResults.map((result) => ({
-        filename: result.filename,
-        success: result.success,
-        toolCallCount: result.toolCalls.length,
-        validCount: validationResults.filter(
-          (v) => v.metadata?.sourceFile === result.filename && v.isValid
-        ).length,
-        invalidCount: validationResults.filter(
-          (v) => v.metadata?.sourceFile === result.filename && !v.isValid
-        ).length,
-        errors: result.errors,
-      }));
-
-      const reportPath = await jsonReporter.generateValidationReport(
-        stats,
-        stats.toolStatistics,
-        validationResults,
-        fileResults,
-        outputPath,
-        executionTime
-      );
-
-      if (!options.quiet) {
-        console.log(chalk.green(`\n📊 Report saved to: ${reportPath}`));
-      }
-    }
-
-    // Exit with appropriate code
+    // 6. Exit with appropriate status
     const success = stats.overallValidationRate >= 90;
     if (!options.quiet) {
       console.log(
@@ -289,7 +363,7 @@ async function analyzeCommand(
 
     // Perform usage analysis
     const { analyzeParsedToolCalls } = await import(
-      "../validation/analyzers/stats-analyzer.js"
+      "../validation/analyzers/stats-analyzer"
     );
     const usageAnalysis = analyzeParsedToolCalls(allToolCalls);
 
@@ -322,8 +396,8 @@ async function analyzeCommand(
 
     // Save detailed report if requested
     if (options.outputReport) {
-      const reportPath = path.resolve(options.outputReport);
-      await fs.writeFile(
+      const reportPath = resolve(options.outputReport);
+      await writeFile(
         reportPath,
         JSON.stringify(
           {
@@ -370,21 +444,31 @@ async function compareCommand(
     }
 
     // Load reports
-    const baselineReport = await jsonReporter.loadReport(baseline);
-    const currentReport = await jsonReporter.loadReport(current);
+    const baselineReportRaw = await jsonReporter.loadReport(baseline);
+    const currentReportRaw = await jsonReporter.loadReport(current);
 
-    // Ensure both are validation reports
-    if (
-      baselineReport.metadata.reportType !== "validation" ||
-      currentReport.metadata.reportType !== "validation"
-    ) {
-      throw new Error("Both files must be validation reports");
+    // Ensure both are validation reports with type guard
+    if (baselineReportRaw.metadata.reportType !== "validation") {
+      throw new Error(
+        `Baseline file must be a validation report, got: ${baselineReportRaw.metadata.reportType}`
+      );
     }
+    if (currentReportRaw.metadata.reportType !== "validation") {
+      throw new Error(
+        `Current file must be a validation report, got: ${currentReportRaw.metadata.reportType}`
+      );
+    }
+
+    // Type assertions are safe after runtime checks above
+    const baselineReport =
+      baselineReportRaw as import("../validation/reporters/json-reporter").ValidationReport;
+    const currentReport =
+      currentReportRaw as import("../validation/reporters/json-reporter").ValidationReport;
 
     // Perform comparison
     const comparison = jsonReporter.compareReports(
-      baselineReport as any,
-      currentReport as any
+      baselineReport,
+      currentReport
     );
 
     // Display results
