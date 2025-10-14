@@ -101,7 +101,10 @@ describe("Multi-Agent Orchestrator End-to-End Tests", () => {
         expect(session.completed_at).toBeDefined();
 
         // Verify agent execution
+        expect(session.agents.length).toBe(1);
         const agent = session.agents[0];
+        if (!agent) throw new Error("Expected agent to be defined");
+
         expect(agent.agent_name).toBeDefined();
         expect(agent.summary).toBeDefined();
         expect(agent.summary.length).toBeGreaterThan(50);

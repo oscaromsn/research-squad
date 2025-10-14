@@ -401,7 +401,8 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
           },
         ];
 
-        const citedReport: string = await b.AddCitations(report, sources);
+        const citedReportObject = await b.AddCitations(report, sources);
+        const citedReport = citedReportObject.text_with_citations;
 
         expect(citedReport).toBeDefined();
         expect(typeof citedReport).toBe("string");

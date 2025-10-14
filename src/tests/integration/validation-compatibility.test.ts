@@ -1,15 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, jest } from "@jest/globals";
-import { readFileSync } from "fs";
-import { resolve } from "path";
 import type {
   AgentFinding,
-  ResearchSession,
   ResearchStrategy,
   Source,
   SubagentTask,
 } from "../../../baml_client/types";
 import {
-  ResearchSessionSchema,
   ToolCallSchema,
   validateToolInput,
 } from "../../core/schemas/agent-types";
