@@ -1,39 +1,72 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["ES2022"],
-    "module": "ESNext",
-    "moduleResolution": "Node",
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
-    "allowJs": true,
-    "checkJs": false,
+    // Environment setup & latest features
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "allowJs": false,
+    // Bundler mode
+    "moduleResolution": "bundler",
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "outDir": "./dist",
-    "removeComments": false,
+    "incremental": true,
+    // Emit controls
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "removeComments": true,
+    "allowImportingTsExtensions": false,
+    // Strict type checking
     "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
     "noImplicitAny": true,
+    "noImplicitThis": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+    // Advanced strict checks
     "strictNullChecks": true,
     "strictFunctionTypes": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true,
-    "exactOptionalPropertyTypes": false,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "alwaysStrict": true,
+    // Additional strictness
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noPropertyAccessFromIndexSignature": false,
+    // Experimental
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    // Other
+    "composite": true,
+    "downlevelIteration": true,
     "resolveJsonModule": true,
+    "esModuleInterop": false,
     "isolatedModules": true,
-    "verbatimModuleSyntax": false,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "noErrorTruncation": true,
+    "checkJs": false,
+    "forceConsistentCasingInFileNames": true,
+    // Path mapping
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@/types": ["types/index.ts"]
+    },
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ]
   },
   "include": [
     "src/**/*",
-    "baml_client/**/*"
+     "baml_client/**/*"
   ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "data"
-  ]
+  "exclude": ["node_modules", "dist", "build", "coverage"]
 }
