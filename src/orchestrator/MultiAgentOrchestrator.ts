@@ -449,7 +449,7 @@ If you need comprehensive research on this topic, please rephrase your query to 
     // Try to extract title from tool call description or output
     if (toolCall.description) {
       const titleMatch = toolCall.description.match(/title[:\s]+([^\n\r]+)/i);
-      if (titleMatch && titleMatch[1]) return titleMatch[1].trim();
+      if (titleMatch?.[1]) return titleMatch[1].trim();
     }
     return toolCall.description || "Unknown Source";
   }

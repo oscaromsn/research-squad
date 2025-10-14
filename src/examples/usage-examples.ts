@@ -11,7 +11,7 @@ import {
   type SystemConfig,
   type ToolCall,
   validateToolInput,
-} from "../core/schemas/agent-types.js";
+} from "../core/schemas/agent-types";
 
 import {
   addAgent,
@@ -23,7 +23,7 @@ import {
   generateSubagentTasks,
   validateSourceQuality,
   validateToolUsage,
-} from "../core/schemas/validation.js";
+} from "../core/schemas/validation";
 
 // ============================================================================
 // EXAMPLE 1: SIMPLE QUERY PROCESSING
