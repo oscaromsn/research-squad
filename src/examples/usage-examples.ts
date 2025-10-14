@@ -14,10 +14,15 @@ import {
 } from "../core/schemas/agent-types.js";
 
 import {
-  QualityValidator,
-  QueryAnalyzer,
-  ResearchPlanner,
-  SessionManager,
+  addAgent,
+  analyzeQuery,
+  classifyQuery,
+  createSession,
+  estimateBudget,
+  generateStrategy,
+  generateSubagentTasks,
+  validateSourceQuality,
+  validateToolUsage,
 } from "../core/schemas/validation.js";
 
 // ============================================================================
@@ -28,15 +33,15 @@ export function exampleSimpleQuery() {
   const query = "What is the current population of Tokyo?";
 
   // Step 1: Analyze the query
-  const analysis = QueryAnalyzer.analyzeQuery(query);
+  const analysis = analyzeQuery(query);
   console.log("Query Analysis:", analysis);
 
   // Step 2: Classify query type
-  const queryType = QueryAnalyzer.classifyQuery(query);
+  const queryType = classifyQuery(query);
   console.log("Query Type:", queryType); // Expected: 'straightforward'
 
   // Step 3: Generate strategy
-  const strategy = QueryAnalyzer.generateStrategy(queryType, {
+  const strategy = generateStrategy(queryType, {
     conceptCount: analysis.mainConcepts.length,
     entityCount: analysis.keyEntities.length,
     expectedSources: 5,
@@ -44,11 +49,7 @@ export function exampleSimpleQuery() {
   console.log("Research Strategy:", strategy);
 
   // Step 4: Generate tasks
-  const tasks = ResearchPlanner.generateSubagentTasks(
-    query,
-    strategy,
-    analysis
-  );
+  const tasks = generateSubagentTasks(query, strategy, analysis);
   console.log("Generated Tasks:", tasks);
 
   return { analysis, queryType, strategy, tasks };
@@ -62,20 +63,16 @@ export function exampleBreadthFirstQuery() {
   const query =
     "Compare the economic systems of Sweden, Norway, and Denmark, analyzing their tax structures, social welfare programs, and GDP growth rates from 2020-2024";
 
-  const analysis = QueryAnalyzer.analyzeQuery(query);
-  const queryType = QueryAnalyzer.classifyQuery(query);
-  const strategy = QueryAnalyzer.generateStrategy(queryType, {
+  const analysis = analyzeQuery(query);
+  const queryType = classifyQuery(query);
+  const strategy = generateStrategy(queryType, {
     conceptCount: analysis.mainConcepts.length,
     entityCount: analysis.keyEntities.length,
     expectedSources: 30,
   });
 
-  const tasks = ResearchPlanner.generateSubagentTasks(
-    query,
-    strategy,
-    analysis
-  );
-  const budget = ResearchPlanner.estimateBudget(strategy);
+  const tasks = generateSubagentTasks(query, strategy, analysis);
+  const budget = estimateBudget(strategy);
 
   console.log("Breadth-first Research Plan:", {
     query,
@@ -96,19 +93,15 @@ export function exampleDepthFirstQuery() {
   const query =
     "What are the most effective treatments for depression, considering clinical effectiveness, patient outcomes, cost-effectiveness, and long-term prognosis?";
 
-  const analysis = QueryAnalyzer.analyzeQuery(query);
-  const queryType = QueryAnalyzer.classifyQuery(query);
-  const strategy = QueryAnalyzer.generateStrategy(queryType, {
+  const analysis = analyzeQuery(query);
+  const queryType = classifyQuery(query);
+  const strategy = generateStrategy(queryType, {
     conceptCount: analysis.mainConcepts.length,
     entityCount: analysis.keyEntities.length,
     expectedSources: 25,
   });
 
-  const tasks = ResearchPlanner.generateSubagentTasks(
-    query,
-    strategy,
-    analysis
-  );
+  const tasks = generateSubagentTasks(query, strategy, analysis);
 
   // Demonstrate subagent prompt generation
   const examplePrompt = createSubagentPrompt(
@@ -158,7 +151,7 @@ export function exampleCompleteSession(): ResearchSession {
     "Analyze the impact of AI on healthcare in 2024, focusing on diagnostic accuracy, patient outcomes, cost reduction, and regulatory challenges";
 
   // Create session
-  const session = SessionManager.createSession(query, config);
+  const session = createSession(query, config);
 
   // Create example lead agent
   const leadAgent: Agent = {
@@ -201,7 +194,7 @@ export function exampleCompleteSession(): ResearchSession {
   };
 
   // Add agent to session
-  const updatedSession = SessionManager.addAgent(session, leadAgent);
+  const updatedSession = addAgent(session, leadAgent);
 
   return updatedSession;
 }
@@ -287,10 +280,10 @@ export function exampleQualityAssessment() {
   ];
 
   // Assess tool usage efficiency
-  const efficiency = QualityValidator.validateToolUsage(exampleToolCalls);
+  const efficiency = validateToolUsage(exampleToolCalls);
 
   // Assess source quality
-  const sourceQuality = QualityValidator.validateSourceQuality(
+  const sourceQuality = validateSourceQuality(
     "https://www.nejm.org/ai-diagnostics",
     "Recent study found that AI-powered diagnostic tools showed 95% accuracy in radiology scans, published in 2024 by Johns Hopkins Medical Center..."
   );
