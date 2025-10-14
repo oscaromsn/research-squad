@@ -7,7 +7,7 @@ import {
   type ResearchStrategy,
   type SystemConfig,
   type ToolCall,
-} from "./agent-types.js";
+} from "./agent-types";
 
 // ============================================================================
 // QUERY ANALYSIS AND CLASSIFICATION
