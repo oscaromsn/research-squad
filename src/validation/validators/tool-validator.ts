@@ -3,13 +3,13 @@ import {
   ToolInputSchemas,
   type ToolInputType,
   type ToolName,
-} from "../schemas/tool-input-schemas.js";
+} from "../schemas/tool-input-schemas";
 import {
   createErrorResult,
   createSuccessResult,
   type ValidationError,
   type ValidationResult,
-} from "../schemas/validation-result-schemas.js";
+} from "../schemas/validation-result-schemas";
 
 // Re-export ValidationResult for external use
 export type { ValidationResult };

@@ -1,9 +1,25 @@
-import * as fs from "node:fs/promises";
-import type { Har } from "har-format";
+import { readFile } from "node:fs/promises";
+import type { Entry, Har } from "har-format";
 
 // ============================================================================
 // HAR PARSER FOR HTTP REQUEST EXTRACTION
 // ============================================================================
+
+/**
+ * Tool call data extracted from request body
+ */
+interface ToolCallData {
+  tool_name?: string;
+  name?: string;
+  tool_input?: string | Record<string, unknown>;
+  parameters?: Record<string, unknown>;
+  function?: {
+    name: string;
+    arguments: string;
+  };
+  id?: string;
+  conversation_id?: string;
+}
 
 /**
  * Claude API request information extracted from HAR
@@ -105,7 +121,7 @@ export class HarParser {
 
     try {
       // Read and parse HAR file
-      const fileContent = await fs.readFile(filePath, "utf-8");
+      const fileContent = await readFile(filePath, "utf-8");
       const harData: Har = JSON.parse(fileContent);
 
       // Validate HAR structure
@@ -159,15 +175,17 @@ export class HarParser {
       // Calculate time range
       if (timestamps.length > 0) {
         const sortedTimestamps = timestamps.sort();
-        // Safe to assert non-null after length check
-        const firstTimestamp = sortedTimestamps[0]!;
-        const lastTimestamp = sortedTimestamps[sortedTimestamps.length - 1]!;
+        const firstTimestamp = sortedTimestamps[0];
+        const lastTimestamp = sortedTimestamps[sortedTimestamps.length - 1];
 
-        result.statistics.timeRange.start = firstTimestamp;
-        result.statistics.timeRange.end = lastTimestamp;
-        result.statistics.timeRange.duration =
-          new Date(result.statistics.timeRange.end).getTime() -
-          new Date(result.statistics.timeRange.start).getTime();
+        // Type guard: Array length check guarantees these exist
+        if (firstTimestamp && lastTimestamp) {
+          result.statistics.timeRange.start = firstTimestamp;
+          result.statistics.timeRange.end = lastTimestamp;
+          result.statistics.timeRange.duration =
+            new Date(lastTimestamp).getTime() -
+            new Date(firstTimestamp).getTime();
+        }
       }
 
       result.success = result.errors.length === 0;
@@ -205,7 +223,7 @@ export class HarParser {
   /**
    * Extract Claude API request information from HAR entry
    */
-  private extractClaudeRequest(entry: any, _index: number): ClaudeApiRequest {
+  private extractClaudeRequest(entry: Entry, _index: number): ClaudeApiRequest {
     const request = entry.request;
     const response = entry.response;
 
@@ -329,7 +347,7 @@ export class HarParser {
    * Extract a single tool call from request data
    */
   private extractSingleToolCall(
-    toolCallData: any,
+    toolCallData: ToolCallData,
     claudeRequest: ClaudeApiRequest,
     requestIndex: number
   ): ExtractedToolCall | null {
@@ -354,16 +372,24 @@ export class HarParser {
         return null;
       }
 
+      // Build metadata with conditional properties
+      const metadata: ExtractedToolCall["metadata"] = {
+        requestIndex,
+      };
+
+      if (toolCallData.id) {
+        metadata.messageId = toolCallData.id;
+      }
+      if (toolCallData.conversation_id) {
+        metadata.conversationId = toolCallData.conversation_id;
+      }
+
       return {
         toolName,
         toolInput,
         timestamp: claudeRequest.timestamp,
         requestUrl: claudeRequest.url,
-        metadata: {
-          requestIndex,
-          messageId: toolCallData.id,
-          conversationId: toolCallData.conversation_id,
-        },
+        metadata,
       };
     } catch (_error) {
       return null;

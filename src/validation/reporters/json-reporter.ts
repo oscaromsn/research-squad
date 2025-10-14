@@ -1,12 +1,12 @@
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import type {
   OverallStatistics,
   ToolStatistics,
-} from "../analyzers/stats-analyzer.js";
-import type { HarParseResult } from "../parsers/har-parser.js";
-import type { JsonParseResult } from "../parsers/json-parser.js";
-import type { ValidationResult } from "../schemas/validation-result-schemas.js";
+} from "../analyzers/stats-analyzer";
+import type { HarParseResult } from "../parsers/har-parser";
+import type { JsonParseResult } from "../parsers/json-parser";
+import type { ValidationResult } from "../schemas/validation-result-schemas";
 
 // ============================================================================
 // JSON REPORT INTERFACES
@@ -213,7 +213,7 @@ export class JsonReporter {
   public async loadReport(
     filePath: string
   ): Promise<ValidationReport | ParseReport | CombinedReport> {
-    const content = await fs.readFile(filePath, "utf-8");
+    const content = await readFile(filePath, "utf-8");
     return JSON.parse(content);
   }
 
@@ -313,12 +313,12 @@ export class JsonReporter {
 
   private async writeJsonFile(filePath: string, data: unknown): Promise<void> {
     // Ensure directory exists
-    const dir = path.dirname(filePath);
-    await fs.mkdir(dir, { recursive: true });
+    const dir = dirname(filePath);
+    await mkdir(dir, { recursive: true });
 
     // Write JSON with pretty formatting
     const jsonContent = JSON.stringify(data, null, 2);
-    await fs.writeFile(filePath, jsonContent, "utf-8");
+    await writeFile(filePath, jsonContent, "utf-8");
   }
 
   private ensureJsonExtension(filePath: string): string {
@@ -419,8 +419,12 @@ export class JsonReporter {
         if (!errorCounts[error.error]) {
           errorCounts[error.error] = { count: 0, tools: new Set() };
         }
-        errorCounts[error.error]!.count += error.count;
-        errorCounts[error.error]?.tools.add(toolName);
+        // Use nullish coalescing for safe increment
+        const errorEntry = errorCounts[error.error];
+        if (errorEntry) {
+          errorEntry.count += error.count;
+          errorEntry.tools.add(toolName);
+        }
       }
     }
 
@@ -439,8 +443,14 @@ export class JsonReporter {
       throw new Error("Cannot merge empty summaries array");
     }
 
-    // Safe to assert non-null after length check
-    const merged = { ...summaries[0]! };
+    // Type guard: Length check ensures first element exists
+    const firstSummary = summaries[0];
+    if (!firstSummary) {
+      throw new Error(
+        "Unexpected: array length > 0 but first element is undefined"
+      );
+    }
+    const merged = { ...firstSummary };
 
     for (const summary of summaries.slice(1)) {
       merged.totalFiles += summary.totalFiles;

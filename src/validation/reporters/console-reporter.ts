@@ -2,10 +2,10 @@ import chalk from "chalk";
 import type {
   OverallStatistics,
   ToolStatistics,
-} from "../analyzers/stats-analyzer.js";
-import type { HarParseResult } from "../parsers/har-parser.js";
-import type { JsonParseResult } from "../parsers/json-parser.js";
-import type { ValidationResult } from "../schemas/validation-result-schemas.js";
+} from "../analyzers/stats-analyzer";
+import type { HarParseResult } from "../parsers/har-parser";
+import type { JsonParseResult } from "../parsers/json-parser";
+import type { ValidationResult } from "../schemas/validation-result-schemas";
 
 // ============================================================================
 // CONSOLE REPORTER CLASS

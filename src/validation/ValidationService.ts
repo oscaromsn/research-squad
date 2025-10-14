@@ -4,6 +4,7 @@ import type {
   ResearchStrategy,
   Source,
   SubagentTask,
+  ToolCall,
 } from "../../baml_client/types";
 import {
   ResearchStrategySchema,
@@ -158,7 +159,7 @@ export class ValidationService {
    * Validate individual tool call
    */
   private validateToolCall(
-    toolCall: any,
+    toolCall: ToolCall,
     agentName: string,
     index: number
   ): void {

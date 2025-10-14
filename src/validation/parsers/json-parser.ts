@@ -1,4 +1,4 @@
-import * as fs from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 // ============================================================================
@@ -104,7 +104,7 @@ export class JsonParser {
 
     try {
       // Read and parse JSON file
-      const fileContent = await fs.readFile(filePath, "utf-8");
+      const fileContent = await readFile(filePath, "utf-8");
       const rawData = JSON.parse(fileContent);
 
       // Validate against schema

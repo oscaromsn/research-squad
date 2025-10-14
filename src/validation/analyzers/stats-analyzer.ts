@@ -1,5 +1,5 @@
-import type { ParsedToolCall } from "../parsers/json-parser.js";
-import type { ValidationResult } from "../schemas/validation-result-schemas.js";
+import type { ParsedToolCall } from "../parsers/json-parser";
+import type { ValidationResult } from "../schemas/validation-result-schemas";
 
 // ============================================================================
 // STATISTICAL ANALYSIS TYPES
@@ -48,6 +48,28 @@ export interface ToolStatistics {
   }>;
   averageInputSize: number; // in characters
   inputSizeDistribution: Record<string, number>; // size range -> count
+}
+
+export interface ToolUsageStat {
+  count: number;
+  percentage: number;
+  uniqueAgents: number;
+  uniqueFiles: number;
+  averageInputSize: number;
+  firstUsage: string;
+  lastUsage: string;
+}
+
+export interface AgentStat {
+  toolCallCount: number;
+  uniqueTools: number;
+  mostUsedTool: string;
+}
+
+export interface FileStat {
+  toolCallCount: number;
+  uniqueTools: number;
+  agentCount: number;
 }
 
 export interface OverallStatistics {
@@ -124,34 +146,9 @@ export class StatsAnalyzer {
    * Analyze parsed tool calls to generate usage statistics
    */
   public analyzeParsedToolCalls(parsedToolCalls: ParsedToolCall[]): {
-    toolUsageStats: Record<
-      string,
-      {
-        count: number;
-        percentage: number;
-        uniqueAgents: number;
-        uniqueFiles: number;
-        averageInputSize: number;
-        firstUsage: string;
-        lastUsage: string;
-      }
-    >;
-    agentStats: Record<
-      string,
-      {
-        toolCallCount: number;
-        uniqueTools: number;
-        mostUsedTool: string;
-      }
-    >;
-    fileStats: Record<
-      string,
-      {
-        toolCallCount: number;
-        uniqueTools: number;
-        agentCount: number;
-      }
-    >;
+    toolUsageStats: Record<string, ToolUsageStat>;
+    agentStats: Record<string, AgentStat>;
+    fileStats: Record<string, FileStat>;
     temporalStats: {
       totalDuration: number;
       averageCallsPerAgent: number;
@@ -165,9 +162,9 @@ export class StatsAnalyzer {
     const totalCalls = parsedToolCalls.length;
 
     // Tool usage statistics
-    const toolUsageStats: Record<string, any> = {};
-    const agentStats: Record<string, any> = {};
-    const fileStats: Record<string, any> = {};
+    const toolUsageStats: Record<string, ToolUsageStat> = {};
+    const agentStats: Record<string, AgentStat> = {};
+    const fileStats: Record<string, FileStat> = {};
 
     // Group by tool name
     const callsByTool = this.groupParsedCallsByTool(parsedToolCalls);
@@ -517,8 +514,8 @@ export class StatsAnalyzer {
 
       const lengths = stringValues.map((s) => s.length);
       const sortedLengths = [...lengths].sort((a, b) => a - b);
-      // Safe to assert non-null: we just checked stringValues.length > 0
-      const medianLength = sortedLengths[Math.floor(sortedLengths.length / 2)]!;
+      const medianIndex = Math.floor(sortedLengths.length / 2);
+      const medianLength = sortedLengths[medianIndex] ?? 0; // Use nullish coalescing for safety
       const avgLength =
         lengths.reduce((sum, len) => sum + len, 0) / lengths.length;
       const totalChars = lengths.reduce((sum, len) => sum + len, 0);
@@ -557,11 +554,14 @@ export class StatsAnalyzer {
     };
 
     for (const size of sizes) {
-      if (size <= 100) distribution["0-100"]!++;
-      else if (size <= 500) distribution["101-500"]!++;
-      else if (size <= 1000) distribution["501-1000"]!++;
-      else if (size <= 5000) distribution["1001-5000"]!++;
-      else distribution["5001+"]!++;
+      if (size <= 100) distribution["0-100"] = (distribution["0-100"] ?? 0) + 1;
+      else if (size <= 500)
+        distribution["101-500"] = (distribution["101-500"] ?? 0) + 1;
+      else if (size <= 1000)
+        distribution["501-1000"] = (distribution["501-1000"] ?? 0) + 1;
+      else if (size <= 5000)
+        distribution["1001-5000"] = (distribution["1001-5000"] ?? 0) + 1;
+      else distribution["5001+"] = (distribution["5001+"] ?? 0) + 1;
     }
 
     return distribution;
@@ -579,11 +579,14 @@ export class StatsAnalyzer {
     };
 
     for (const length of lengths) {
-      if (length <= 50) distribution["0-50"]!++;
-      else if (length <= 100) distribution["51-100"]!++;
-      else if (length <= 500) distribution["101-500"]!++;
-      else if (length <= 1000) distribution["501-1000"]!++;
-      else distribution["1001+"]!++;
+      if (length <= 50) distribution["0-50"] = (distribution["0-50"] ?? 0) + 1;
+      else if (length <= 100)
+        distribution["51-100"] = (distribution["51-100"] ?? 0) + 1;
+      else if (length <= 500)
+        distribution["101-500"] = (distribution["101-500"] ?? 0) + 1;
+      else if (length <= 1000)
+        distribution["501-1000"] = (distribution["501-1000"] ?? 0) + 1;
+      else distribution["1001+"] = (distribution["1001+"] ?? 0) + 1;
     }
 
     return distribution;
