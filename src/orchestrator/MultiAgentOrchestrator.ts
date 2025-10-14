@@ -1,9 +1,7 @@
 import { b } from "../../baml_client";
 import type {
   AgentFinding,
-  ClarificationRequest,
   ResearchDecision,
-  ResearchQuery,
   ResearchSession,
   ResearchStrategy,
   Source,
@@ -157,10 +155,7 @@ export class MultiAgentOrchestrator {
       return finalSession;
     } catch (error) {
       console.error(`❌ Research session failed:`, error);
-      const failedSession = this.sessionManager.failSession(
-        sessionId,
-        error as Error
-      );
+      this.sessionManager.failSession(sessionId, error as Error);
       throw error;
     }
   }
@@ -370,7 +365,7 @@ export class MultiAgentOrchestrator {
   ): Promise<string> {
     try {
       const citedReport = await b.AddCitations(report, sources);
-      return citedReport;
+      return citedReport.text_with_citations;
     } catch (error) {
       console.error("Error adding citations:", error);
       console.warn("⚠️  Proceeding without citations due to error");
@@ -408,7 +403,7 @@ export class MultiAgentOrchestrator {
                 found_by_agent: finding.agent_name,
               });
             }
-          } catch (error) {
+          } catch (_error) {
             // Skip malformed tool calls
           }
         }
@@ -422,7 +417,7 @@ export class MultiAgentOrchestrator {
    * Handle simple responses that don't need full research
    */
   private handleSimpleResponse(
-    query: string,
+    _query: string,
     reasoning: string,
     session: ResearchSession
   ): ResearchSession {
@@ -431,7 +426,7 @@ export class MultiAgentOrchestrator {
     return {
       ...session,
       status: "completed",
-      final_report: `This query appears to be conversational or very simple in nature: ${reasoning}. 
+      final_report: `This query appears to be conversational or very simple in nature: ${reasoning}.
 
 If you need comprehensive research on this topic, please rephrase your query to be more specific or detailed.`,
       completed_at: new Date().toISOString(),

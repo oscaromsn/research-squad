@@ -24,7 +24,7 @@ async function demonstrateBAMLResearch() {
     console.log("Result status:", simpleResult.status);
     console.log(
       "Response:",
-      simpleResult.final_report?.substring(0, 200) + "...\n"
+      `${simpleResult.final_report?.substring(0, 200)}...\n`
     );
 
     // Example 2: Research query (should trigger full multi-agent research)
@@ -44,7 +44,7 @@ async function demonstrateBAMLResearch() {
 
     if (researchResult.final_report) {
       console.log("\nFinal Report Preview:");
-      console.log(researchResult.final_report.substring(0, 500) + "...");
+      console.log(`${researchResult.final_report.substring(0, 500)}...`);
     }
 
     // Show agent breakdown
