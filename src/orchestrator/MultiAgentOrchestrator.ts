@@ -6,6 +6,7 @@ import type {
   ResearchStrategy,
   Source,
   SubagentTask,
+  ToolCall,
 } from "../../baml_client/types";
 import { SessionManager } from "../agents/SessionManager";
 import { ToolRouter } from "../tools/ToolRouter";
@@ -250,7 +251,9 @@ export class MultiAgentOrchestrator {
       );
 
       // Validate each task
-      tasks.forEach((task) => this.validator.validateSubagentTask(task));
+      tasks.forEach((task) => {
+        this.validator.validateSubagentTask(task);
+      });
 
       return tasks;
     } catch (error) {
@@ -442,11 +445,11 @@ If you need comprehensive research on this topic, please rephrase your query to 
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  private extractTitleFromToolCall(toolCall: any): string {
+  private extractTitleFromToolCall(toolCall: ToolCall): string {
     // Try to extract title from tool call description or output
     if (toolCall.description) {
       const titleMatch = toolCall.description.match(/title[:\s]+([^\n\r]+)/i);
-      if (titleMatch) return titleMatch[1].trim();
+      if (titleMatch && titleMatch[1]) return titleMatch[1].trim();
     }
     return toolCall.description || "Unknown Source";
   }

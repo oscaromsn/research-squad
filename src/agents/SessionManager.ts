@@ -208,7 +208,11 @@ export class SessionManager {
       .filter((s) => s.completed_at && s.started_at)
       .reduce((sum, s) => {
         const start = new Date(s.started_at).getTime();
-        const end = new Date(s.completed_at!).getTime();
+        // The filter should prevent this, but we add a guard for safety
+        if (!s.completed_at) {
+          return sum;
+        }
+        const end = new Date(s.completed_at).getTime();
         return sum + (end - start);
       }, 0);
 
