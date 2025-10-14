@@ -447,7 +447,7 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
 
     it("should handle malformed strategy input", async () => {
       const malformedStrategy = {
-        query_type: "invalid_type" as any,
+        query_type: "invalid_type",
         approach: "",
         subagent_count: -1,
         methodology: "",
@@ -458,6 +458,7 @@ Drought-resistant crop varieties show promise, with some studies reporting 15-30
 
       try {
         await b.GenerateSubagentTasks(
+          // @ts-expect-error - Intentionally passing malformed strategy to test error handling
           malformedStrategy,
           "test query",
           currentDate,

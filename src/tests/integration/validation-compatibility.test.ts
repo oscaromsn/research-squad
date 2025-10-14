@@ -8,6 +8,10 @@ import type {
   SubagentTask,
 } from "../../../baml_client/types";
 import {
+  type Agent,
+  type AnnotatedSnippet,
+  ResearchSessionSchema,
+  type ToolCall,
   ToolCallSchema,
   validateToolInput,
 } from "../../core/schemas/agent-types";
@@ -87,15 +91,23 @@ describe("BAML Implementation Validation Compatibility Tests", () => {
     it("should extract tool call patterns from existing logs", () => {
       const logPath = resolve(dataPath, "i.json");
       const logContent = readFileSync(logPath, "utf-8");
-      const researchSession = JSON.parse(logContent);
+      const rawJson = JSON.parse(logContent);
 
-      const toolCalls: any[] = [];
-      researchSession.agents.forEach((agent: any) => {
-        agent.annotated_snippets.forEach((snippet: any) => {
-          snippet.tool_calls.forEach((toolCall: any) => {
-            toolCalls.push(toolCall);
+      // Use Zod schema to parse and validate - provides full typing
+      const researchSession = ResearchSessionSchema.parse(rawJson);
+
+      // Now all types are known, no 'any' needed
+      const toolCalls: ToolCall[] = [];
+      researchSession.agents.forEach((agent: Agent) => {
+        if (agent.annotated_snippets) {
+          agent.annotated_snippets.forEach((snippet: AnnotatedSnippet) => {
+            if (snippet.tool_calls) {
+              snippet.tool_calls.forEach((toolCall: ToolCall) => {
+                toolCalls.push(toolCall);
+              });
+            }
           });
-        });
+        }
       });
 
       expect(toolCalls.length).toBeGreaterThan(0);

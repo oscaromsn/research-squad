@@ -306,8 +306,15 @@ describe("Multi-Agent Orchestrator End-to-End Tests", () => {
         expect(session.started_at).toBeDefined();
         expect(session.completed_at).toBeDefined();
         expect(new Date(session.started_at)).toBeInstanceOf(Date);
-        expect(new Date(session.completed_at!)).toBeInstanceOf(Date);
-        expect(new Date(session.completed_at!).getTime()).toBeGreaterThan(
+
+        // Type guard: We've asserted it's defined, now verify it exists before using
+        if (!session.completed_at) {
+          throw new Error(
+            "Test failed: session.completed_at should be defined"
+          );
+        }
+        expect(new Date(session.completed_at)).toBeInstanceOf(Date);
+        expect(new Date(session.completed_at).getTime()).toBeGreaterThan(
           new Date(session.started_at).getTime()
         );
 
@@ -351,8 +358,13 @@ describe("Multi-Agent Orchestrator End-to-End Tests", () => {
         expect(session.status).toBe("completed");
         expect(session.final_report).toBeDefined();
 
-        // Quality checks
-        const report = session.final_report!;
+        // Quality checks - Type guard for optional property
+        if (!session.final_report) {
+          throw new Error(
+            "Test failed: session.final_report should be defined"
+          );
+        }
+        const report = session.final_report;
         expect(report.length).toBeGreaterThan(300);
         expect(
           report.split("\n").filter((line) => line.trim()).length
