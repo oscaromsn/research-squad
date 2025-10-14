@@ -211,7 +211,7 @@ Evaluate the memory efficiency of the current research session and recommend opt
 Context Size: {{ current_context_tokens }} tokens
 Target Compression: {{ target_compression * 100 }}%
 Active Findings: {{ findings | length }}
-Average Finding Size: {{ current_context_tokens // findings | length if findings | length > 0 else 0 }} tokens per finding
+Average Finding Size: {{ (current_context_tokens // (findings | length)) if (findings | length) > 0 else 0 }} tokens per finding
 
 **Memory Efficiency Analysis:**
 

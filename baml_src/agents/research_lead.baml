@@ -100,7 +100,10 @@ For **High-complexity queries**:
 - Is this step strictly necessary to answer the user's query well?
 
 **5. Resource allocation and parallel execution strategy**:
-{{ ParallelAgentDeployment(strategy.query_type, strategy.subagent_count) }}
+**Parallel Agent Deployment Strategy:**
+- **ALWAYS deploy 3-5 subagents simultaneously** (unless straightforward)
+- **Never exceed 20 subagents total** (prefer fewer, more capable agents)
+- **Parallel tool calls are MANDATORY** for efficiency gains
 
 **MANDATORY PARALLEL EXECUTION**: Always deploy 3-5 subagents simultaneously (unless straightforward), never exceed 20 total.
 
