@@ -1,6 +1,5 @@
-import * as fs from "fs/promises";
+import * as fs from "node:fs/promises";
 import type { Har } from "har-format";
-import { z } from "zod";
 
 // ============================================================================
 // HAR PARSER FOR HTTP REQUEST EXTRACTION
@@ -14,10 +13,10 @@ export interface ClaudeApiRequest {
   method: string;
   timestamp: string;
   requestHeaders: Record<string, string>;
-  requestBody?: string;
+  requestBody?: string | undefined;
   responseStatus?: number;
   responseHeaders?: Record<string, string>;
-  responseBody?: string;
+  responseBody?: string | undefined;
   timings: {
     blocked: number;
     dns: number;
@@ -120,9 +119,7 @@ export class HarParser {
       // Process each request entry
       const timestamps: string[] = [];
 
-      for (let i = 0; i < harData.log.entries.length; i++) {
-        const entry = harData.log.entries[i];
-
+      for (const [entryIndex, entry] of harData.log.entries.entries()) {
         try {
           // Track statistics
           const method = entry.request.method;
@@ -142,19 +139,19 @@ export class HarParser {
 
           // Check if this is a Claude API request
           if (this.isClaudeApiRequest(url)) {
-            const claudeRequest = this.extractClaudeRequest(entry, i);
+            const claudeRequest = this.extractClaudeRequest(entry, entryIndex);
             result.claudeApiRequests.push(claudeRequest);
 
             // Try to extract tool calls from request body
             const toolCalls = this.extractToolCallsFromRequest(
               claudeRequest,
-              i
+              entryIndex
             );
             result.extractedToolCalls.push(...toolCalls);
           }
         } catch (entryError) {
           result.warnings.push(
-            `Error processing entry ${i}: ${entryError instanceof Error ? entryError.message : String(entryError)}`
+            `Error processing entry ${entryIndex}: ${entryError instanceof Error ? entryError.message : String(entryError)}`
           );
         }
       }
@@ -162,9 +159,12 @@ export class HarParser {
       // Calculate time range
       if (timestamps.length > 0) {
         const sortedTimestamps = timestamps.sort();
-        result.statistics.timeRange.start = sortedTimestamps[0];
-        result.statistics.timeRange.end =
-          sortedTimestamps[sortedTimestamps.length - 1];
+        // Safe to assert non-null after length check
+        const firstTimestamp = sortedTimestamps[0]!;
+        const lastTimestamp = sortedTimestamps[sortedTimestamps.length - 1]!;
+
+        result.statistics.timeRange.start = firstTimestamp;
+        result.statistics.timeRange.end = lastTimestamp;
         result.statistics.timeRange.duration =
           new Date(result.statistics.timeRange.end).getTime() -
           new Date(result.statistics.timeRange.start).getTime();
@@ -205,7 +205,7 @@ export class HarParser {
   /**
    * Extract Claude API request information from HAR entry
    */
-  private extractClaudeRequest(entry: any, index: number): ClaudeApiRequest {
+  private extractClaudeRequest(entry: any, _index: number): ClaudeApiRequest {
     const request = entry.request;
     const response = entry.response;
 
@@ -226,13 +226,13 @@ export class HarParser {
 
     // Extract request body
     let requestBody: string | undefined;
-    if (request.postData && request.postData.text) {
+    if (request.postData?.text) {
       requestBody = request.postData.text;
     }
 
     // Extract response body
     let responseBody: string | undefined;
-    if (response.content && response.content.text) {
+    if (response.content?.text) {
       responseBody = response.content.text;
     }
 
@@ -318,7 +318,7 @@ export class HarParser {
           toolCalls.push(extracted);
         }
       }
-    } catch (parseError) {
+    } catch (_parseError) {
       // Ignore parse errors for now, might not be JSON
     }
 
@@ -365,7 +365,7 @@ export class HarParser {
           conversationId: toolCallData.conversation_id,
         },
       };
-    } catch (error) {
+    } catch (_error) {
       return null;
     }
   }

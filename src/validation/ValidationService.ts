@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type {
   AgentFinding,
   ResearchDecision,
@@ -7,7 +6,6 @@ import type {
   SubagentTask,
 } from "../../baml_client/types";
 import {
-  AgentSchema,
   ResearchStrategySchema,
   SourceQualitySchema,
   SubagentTaskSchema,
@@ -115,25 +113,8 @@ export class ValidationService {
    */
   validateAgentFinding(finding: AgentFinding): void {
     try {
-      // Convert BAML type to match existing Zod schema format
-      const zodAgent = {
-        name: finding.agent_name,
-        description: finding.summary,
-        annotated_snippets: [], // BAML structure is different
-        messages: [],
-        started_at: new Date().toISOString(),
-        completed_at: finding.time_taken_minutes
-          ? new Date(
-              Date.now() + finding.time_taken_minutes * 60000
-            ).toISOString()
-          : new Date().toISOString(),
-        total_sources: finding.sources_found,
-        total_actions: finding.tool_calls.length,
-        status: finding.status,
-      };
-
-      // Validate using existing Zod schema (with some flexibility)
-      // Note: The schema structures are slightly different, so we'll do partial validation
+      // Note: BAML type structure differs from existing Zod schema, so we do direct validation
+      // rather than converting to intermediate format. Future refactor could unify schemas.
 
       // Basic field validation
       if (!finding.agent_name || finding.agent_name.length === 0) {
@@ -197,7 +178,7 @@ export class ValidationService {
     if (toolCall.tool_input) {
       try {
         JSON.parse(toolCall.tool_input);
-      } catch (error) {
+      } catch (_error) {
         console.warn(
           `⚠️  Tool call ${index} for agent ${agentName} has invalid JSON input`
         );

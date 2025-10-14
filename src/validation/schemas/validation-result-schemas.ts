@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { ToolName } from "./tool-input-schemas.js";
 
 // ============================================================================
 // VALIDATION RESULT SCHEMAS
@@ -22,7 +21,7 @@ export const ValidationErrorSchema = z.object({
 export const ValidationResultSchema = z.object({
   isValid: z.boolean(),
   toolName: z.string(),
-  toolInput: z.record(z.unknown()),
+  toolInput: z.record(z.string(), z.unknown()),
   errors: z.array(ValidationErrorSchema),
   warnings: z.array(z.string()).default([]),
   metadata: z
@@ -56,10 +55,10 @@ export const ToolAnalysisSchema = z.object({
   validCalls: z.number(),
   invalidCalls: z.number(),
   validationRate: z.number(), // percentage
-  fieldFrequency: z.record(z.number()), // field name -> occurrence count
-  stringStats: z.record(StringStatsSchema), // field name -> string statistics
-  commonErrors: z.record(z.number()), // error message -> occurrence count
-  dataTypes: z.record(z.record(z.number())), // field name -> type -> count
+  fieldFrequency: z.record(z.string(), z.number()), // field name -> occurrence count
+  stringStats: z.record(z.string(), StringStatsSchema), // field name -> string statistics
+  commonErrors: z.record(z.string(), z.number()), // error message -> occurrence count
+  dataTypes: z.record(z.string(), z.record(z.string(), z.number())), // field name -> type -> count
 });
 
 /**
@@ -71,7 +70,7 @@ export const ValidationSummarySchema = z.object({
   totalValidCalls: z.number(),
   totalInvalidCalls: z.number(),
   overallValidationRate: z.number(),
-  toolAnalysis: z.record(ToolAnalysisSchema), // tool name -> analysis
+  toolAnalysis: z.record(z.string(), ToolAnalysisSchema), // tool name -> analysis
   fileResults: z.array(
     z.object({
       filename: z.string(),
@@ -93,7 +92,7 @@ export const HarAnalysisSchema = z.object({
   claudeApiRequests: z.number(),
   toolCallRequests: z.number(),
   uniqueUrls: z.array(z.string()),
-  requestsByMethod: z.record(z.number()),
+  requestsByMethod: z.record(z.string(), z.number()),
   errors: z.array(z.string()),
 });
 

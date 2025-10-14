@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import glob from "fast-glob";
-import * as fs from "fs/promises";
-import * as path from "path";
-import {
-  analyzeValidationResults,
-  type OverallStatistics,
-} from "../validation/analyzers/stats-analyzer.js";
+import { analyzeValidationResults } from "../validation/analyzers/stats-analyzer.js";
 import {
   type HarParseResult,
   parseHarFiles,
@@ -100,15 +97,17 @@ async function validateCommand(
     }
 
     const jsonResults: JsonParseResult[] = [];
-    for (let i = 0; i < jsonFiles.length; i++) {
+    let jsonFileIndex = 0;
+    for (const filePath of jsonFiles) {
+      jsonFileIndex++;
       if (!options.quiet) {
         consoleReporter.reportProgress(
-          i + 1,
+          jsonFileIndex,
           jsonFiles.length,
           "Parsing JSON files"
         );
       }
-      const result = await parseJsonFiles([jsonFiles[i]]);
+      const result = await parseJsonFiles([filePath]);
       jsonResults.push(...result);
     }
 
@@ -120,15 +119,17 @@ async function validateCommand(
       }
 
       harResults = [];
-      for (let i = 0; i < harFiles.length; i++) {
+      let harFileIndex = 0;
+      for (const filePath of harFiles) {
+        harFileIndex++;
         if (!options.quiet) {
           consoleReporter.reportProgress(
-            i + 1,
+            harFileIndex,
             harFiles.length,
             "Parsing HAR files"
           );
         }
-        const result = await parseHarFiles([harFiles[i]]);
+        const result = await parseHarFiles([filePath]);
         harResults.push(...result);
       }
     }
@@ -149,16 +150,15 @@ async function validateCommand(
     }
 
     const validationResults: ValidationResult[] = [];
-    for (let i = 0; i < allToolCalls.length; i++) {
-      if (!options.quiet && i % 100 === 0) {
+    allToolCalls.forEach((toolCall, index) => {
+      if (!options.quiet && index % 100 === 0) {
         consoleReporter.reportProgress(
-          i + 1,
+          index + 1,
           allToolCalls.length,
           "Validating tool calls"
         );
       }
 
-      const toolCall = allToolCalls[i];
       const result = validateToolInputs([
         {
           toolName: toolCall.toolName,
@@ -171,7 +171,7 @@ async function validateCommand(
       ]);
 
       validationResults.push(...result);
-    }
+    });
 
     // Analyze results
     const executionTime = Date.now() - startTime;
@@ -475,7 +475,7 @@ program
     await validateCommand(logPath, {
       ...options,
       ...globalOptions,
-      samples: parseInt(options.samples),
+      samples: parseInt(options.samples, 10),
     });
   });
 

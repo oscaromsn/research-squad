@@ -1,5 +1,4 @@
 import type { ParsedToolCall } from "../parsers/json-parser.js";
-import type { ToolName } from "../schemas/tool-input-schemas.js";
 import type { ValidationResult } from "../schemas/validation-result-schemas.js";
 
 // ============================================================================
@@ -369,7 +368,7 @@ export class StatsAnalyzer {
       if (!grouped[result.toolName]) {
         grouped[result.toolName] = [];
       }
-      grouped[result.toolName].push(result);
+      grouped[result.toolName]?.push(result);
     }
     return grouped;
   }
@@ -518,7 +517,8 @@ export class StatsAnalyzer {
 
       const lengths = stringValues.map((s) => s.length);
       const sortedLengths = [...lengths].sort((a, b) => a - b);
-      const medianLength = sortedLengths[Math.floor(sortedLengths.length / 2)];
+      // Safe to assert non-null: we just checked stringValues.length > 0
+      const medianLength = sortedLengths[Math.floor(sortedLengths.length / 2)]!;
       const avgLength =
         lengths.reduce((sum, len) => sum + len, 0) / lengths.length;
       const totalChars = lengths.reduce((sum, len) => sum + len, 0);
@@ -557,11 +557,11 @@ export class StatsAnalyzer {
     };
 
     for (const size of sizes) {
-      if (size <= 100) distribution["0-100"]++;
-      else if (size <= 500) distribution["101-500"]++;
-      else if (size <= 1000) distribution["501-1000"]++;
-      else if (size <= 5000) distribution["1001-5000"]++;
-      else distribution["5001+"]++;
+      if (size <= 100) distribution["0-100"]!++;
+      else if (size <= 500) distribution["101-500"]!++;
+      else if (size <= 1000) distribution["501-1000"]!++;
+      else if (size <= 5000) distribution["1001-5000"]!++;
+      else distribution["5001+"]!++;
     }
 
     return distribution;
@@ -579,11 +579,11 @@ export class StatsAnalyzer {
     };
 
     for (const length of lengths) {
-      if (length <= 50) distribution["0-50"]++;
-      else if (length <= 100) distribution["51-100"]++;
-      else if (length <= 500) distribution["101-500"]++;
-      else if (length <= 1000) distribution["501-1000"]++;
-      else distribution["1001+"]++;
+      if (length <= 50) distribution["0-50"]!++;
+      else if (length <= 100) distribution["51-100"]!++;
+      else if (length <= 500) distribution["101-500"]!++;
+      else if (length <= 1000) distribution["501-1000"]!++;
+      else distribution["1001+"]!++;
     }
 
     return distribution;
@@ -597,7 +597,7 @@ export class StatsAnalyzer {
       if (!grouped[call.toolName]) {
         grouped[call.toolName] = [];
       }
-      grouped[call.toolName].push(call);
+      grouped[call.toolName]?.push(call);
     }
     return grouped;
   }

@@ -31,12 +31,8 @@ export class QueryAnalyzer {
     // Simple keyword extraction (in production, use more sophisticated NLP)
     const words = query.toLowerCase().split(/\s+/);
 
-    // Entity patterns (could be enhanced with NER)
-    const _entityPatterns = [
-      /\b\d{4}\b/, // years
-      /\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/, // proper nouns
-      /\b(?:company|companies|organization|institution)s?\b/i,
-    ];
+    // Entity patterns placeholder (could be enhanced with NER in future)
+    // Patterns like: /\b\d{4}\b/ for years, /\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/ for proper nouns
 
     return {
       mainConcepts: words.filter((w) => w.length > 4),
@@ -381,7 +377,7 @@ export class QualityValidator {
     const currentYear = new Date().getFullYear();
     const yearMatches = content.match(/\b(20\d{2})\b/g);
     if (yearMatches) {
-      const latestYear = Math.max(...yearMatches.map((y) => parseInt(y)));
+      const latestYear = Math.max(...yearMatches.map((y) => parseInt(y, 10)));
       if (currentYear - latestYear > 5) {
         qualityScore -= 1;
         issues.push("Information may be outdated");
@@ -418,8 +414,7 @@ export class QualityValidator {
       issues.push("Repeated identical search queries detected");
     }
 
-    // Check for parallel tool usage
-    const _timestamps = toolCalls.map((call) => call.tool_input);
+    // Check for parallel tool usage (placeholder for future timestamp analysis)
     // In production, would check actual timestamps for parallelization
 
     // Check for appropriate tool selection

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { type ZodIssue, z } from "zod";
 import {
   ToolInputSchemas,
   type ToolInputType,
@@ -7,7 +7,6 @@ import {
 import {
   createErrorResult,
   createSuccessResult,
-  createValidationResult,
   type ValidationError,
   type ValidationResult,
 } from "../schemas/validation-result-schemas.js";
@@ -170,7 +169,7 @@ export class ToolValidator {
    * Convert Zod validation errors to our ValidationError format
    */
   private convertZodErrors(zodError: z.ZodError): ValidationError[] {
-    return zodError.errors.map((issue) => ({
+    return zodError.issues.map((issue: ZodIssue) => ({
       field: issue.path.join(".") || "root",
       message: issue.message,
       code: issue.code,
@@ -182,7 +181,7 @@ export class ToolValidator {
   /**
    * Extract expected value description from Zod issue
    */
-  private getExpectedFromIssue(issue: z.ZodIssue): string {
+  private getExpectedFromIssue(issue: ZodIssue): string {
     switch (issue.code) {
       case "invalid_type":
         return issue.expected;
@@ -190,11 +189,10 @@ export class ToolValidator {
         return `minimum ${issue.minimum}`;
       case "too_big":
         return `maximum ${issue.maximum}`;
-      case "invalid_string":
-        return `valid ${issue.validation}`;
       case "custom":
         return "valid value";
       default:
+        // Handle all other issue codes
         return "valid value";
     }
   }

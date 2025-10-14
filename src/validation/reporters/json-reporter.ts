@@ -1,5 +1,5 @@
-import * as fs from "fs/promises";
-import * as path from "path";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import type {
   OverallStatistics,
   ToolStatistics,
@@ -34,13 +34,13 @@ export interface ValidationReport {
     validSamples: Array<{
       toolName: string;
       toolInput: Record<string, unknown>;
-      sourceFile?: string;
+      sourceFile?: string | undefined;
     }>;
     invalidSamples: Array<{
       toolName: string;
       toolInput: Record<string, unknown>;
       errors: string[];
-      sourceFile?: string;
+      sourceFile?: string | undefined;
     }>;
   };
 }
@@ -53,7 +53,7 @@ export interface ParseReport {
     reportType: "parsing";
   };
   jsonResults: JsonParseResult[];
-  harResults?: HarParseResult[];
+  harResults?: HarParseResult[] | undefined;
   summary: {
     totalJsonFiles: number;
     successfulJsonFiles: number;
@@ -399,7 +399,7 @@ export class JsonReporter {
       if (!grouped[result.toolName]) {
         grouped[result.toolName] = [];
       }
-      grouped[result.toolName].push(result);
+      grouped[result.toolName]?.push(result);
     }
     return grouped;
   }
@@ -419,8 +419,8 @@ export class JsonReporter {
         if (!errorCounts[error.error]) {
           errorCounts[error.error] = { count: 0, tools: new Set() };
         }
-        errorCounts[error.error].count += error.count;
-        errorCounts[error.error].tools.add(toolName);
+        errorCounts[error.error]!.count += error.count;
+        errorCounts[error.error]?.tools.add(toolName);
       }
     }
 
@@ -439,10 +439,10 @@ export class JsonReporter {
       throw new Error("Cannot merge empty summaries array");
     }
 
-    const merged = { ...summaries[0] };
+    // Safe to assert non-null after length check
+    const merged = { ...summaries[0]! };
 
-    for (let i = 1; i < summaries.length; i++) {
-      const summary = summaries[i];
+    for (const summary of summaries.slice(1)) {
       merged.totalFiles += summary.totalFiles;
       merged.totalToolCalls += summary.totalToolCalls;
       merged.totalValidCalls += summary.totalValidCalls;

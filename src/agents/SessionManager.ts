@@ -20,7 +20,7 @@ export class SessionManager {
   createSession(
     sessionId: string,
     query: string,
-    context: string
+    _context: string
   ): ResearchSession {
     const session: ResearchSession = {
       session_id: sessionId,

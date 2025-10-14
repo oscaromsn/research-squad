@@ -25,7 +25,7 @@ export class ConsoleReporter {
    * Report validation results summary
    */
   public reportValidationSummary(stats: OverallStatistics): void {
-    console.log(chalk.bold.blue("\n" + "=".repeat(80)));
+    console.log(chalk.bold.blue(`\n${"=".repeat(80)}`));
     console.log(chalk.bold.blue("VALIDATION RESULTS SUMMARY"));
     console.log(chalk.bold.blue("=".repeat(80)));
 
@@ -49,10 +49,10 @@ export class ConsoleReporter {
       `  Invalid Calls: ${chalk.red(stats.totalInvalidCalls.toString())}`
     );
     console.log(
-      `  Validation Rate: ${chalk[validationColor](stats.overallValidationRate.toFixed(1) + "%")}`
+      `  Validation Rate: ${chalk[validationColor](`${stats.overallValidationRate.toFixed(1)}%`)}`
     );
     console.log(
-      `  Execution Time: ${chalk.gray(stats.executionTime.toFixed(0) + "ms")}`
+      `  Execution Time: ${chalk.gray(`${stats.executionTime.toFixed(0)}ms`)}`
     );
 
     // Tool distribution
@@ -87,7 +87,7 @@ export class ConsoleReporter {
    * Report detailed tool statistics
    */
   public reportToolStatistics(toolStats: Record<string, ToolStatistics>): void {
-    console.log(chalk.bold.blue("\n" + "=".repeat(80)));
+    console.log(chalk.bold.blue(`\n${"=".repeat(80)}`));
     console.log(chalk.bold.blue("DETAILED TOOL ANALYSIS"));
     console.log(chalk.bold.blue("=".repeat(80)));
 
@@ -108,10 +108,10 @@ export class ConsoleReporter {
         `  Valid: ${chalk.green(stats.validCalls.toString())} | Invalid: ${chalk.red(stats.invalidCalls.toString())}`
       );
       console.log(
-        `  Validation Rate: ${chalk[validationColor](stats.validationRate.toFixed(1) + "%")}`
+        `  Validation Rate: ${chalk[validationColor](`${stats.validationRate.toFixed(1)}%`)}`
       );
       console.log(
-        `  Average Input Size: ${chalk.gray(stats.averageInputSize + " chars")}`
+        `  Average Input Size: ${chalk.gray(`${stats.averageInputSize} chars`)}`
       );
 
       // Field analysis
@@ -127,7 +127,7 @@ export class ConsoleReporter {
                 ? "yellow"
                 : "red";
           console.log(
-            `    ${fieldName}: ${chalk[presenceColor](fieldStats.presenceRate.toFixed(1) + "%")} present`
+            `    ${fieldName}: ${chalk[presenceColor](`${fieldStats.presenceRate.toFixed(1)}%`)} present`
           );
         }
       }
@@ -178,7 +178,7 @@ export class ConsoleReporter {
     jsonResults: JsonParseResult[],
     harResults?: HarParseResult[]
   ): void {
-    console.log(chalk.bold.blue("\n" + "=".repeat(80)));
+    console.log(chalk.bold.blue(`\n${"=".repeat(80)}`));
     console.log(chalk.bold.blue("FILE PARSING RESULTS"));
     console.log(chalk.bold.blue("=".repeat(80)));
 
@@ -265,7 +265,7 @@ export class ConsoleReporter {
     results: ValidationResult[],
     maxSamples: number = 3
   ): void {
-    console.log(chalk.bold.blue("\n" + "=".repeat(80)));
+    console.log(chalk.bold.blue(`\n${"=".repeat(80)}`));
     console.log(chalk.bold.blue("VALIDATION SAMPLES"));
     console.log(chalk.bold.blue("=".repeat(80)));
 
@@ -275,7 +275,7 @@ export class ConsoleReporter {
       if (!resultsByTool[result.toolName]) {
         resultsByTool[result.toolName] = [];
       }
-      resultsByTool[result.toolName].push(result);
+      resultsByTool[result.toolName]?.push(result);
     }
 
     for (const [toolName, toolResults] of Object.entries(resultsByTool)) {
@@ -289,11 +289,10 @@ export class ConsoleReporter {
         console.log(
           chalk.bold.green(`\n  Valid Samples (${validSamples.length}):`)
         );
-        for (let i = 0; i < validSamples.length; i++) {
-          const sample = validSamples[i];
+        for (const [index, sample] of validSamples.entries()) {
           const preview = this.truncateObject(sample.toolInput, 100);
           console.log(
-            `    ${i + 1}. ${chalk.gray(sample.metadata?.sourceFile || "unknown")} ${this.symbols.arrow} ${preview}`
+            `    ${index + 1}. ${chalk.gray(sample.metadata?.sourceFile || "unknown")} ${this.symbols.arrow} ${preview}`
           );
         }
       }
@@ -306,11 +305,10 @@ export class ConsoleReporter {
         console.log(
           chalk.bold.red(`\n  Invalid Samples (${invalidSamples.length}):`)
         );
-        for (let i = 0; i < invalidSamples.length; i++) {
-          const sample = invalidSamples[i];
+        for (const [index, sample] of invalidSamples.entries()) {
           const preview = this.truncateObject(sample.toolInput, 100);
           console.log(
-            `    ${i + 1}. ${chalk.gray(sample.metadata?.sourceFile || "unknown")}`
+            `    ${index + 1}. ${chalk.gray(sample.metadata?.sourceFile || "unknown")}`
           );
           console.log(`       Input: ${preview}`);
           console.log(
@@ -375,7 +373,7 @@ export class ConsoleReporter {
 
   private truncateObject(obj: unknown, maxLength: number): string {
     const str = JSON.stringify(obj);
-    return str.length > maxLength ? str.substring(0, maxLength) + "..." : str;
+    return str.length > maxLength ? `${str.substring(0, maxLength)}...` : str;
   }
 
   private collectAllErrors(

@@ -1,4 +1,4 @@
-import * as fs from "fs/promises";
+import * as fs from "node:fs/promises";
 import { z } from "zod";
 
 // ============================================================================
@@ -61,13 +61,13 @@ export interface ParsedToolCall {
     originalToolInput: string;
   };
   rawData: {
-    description?: string;
-    message?: string;
-    integration_name?: string;
-    integration_icon_url?: string;
-    output?: unknown;
-    is_error?: boolean;
-    debug_output?: unknown;
+    description?: string | undefined;
+    message?: string | undefined;
+    integration_name?: string | undefined;
+    integration_icon_url?: string | undefined;
+    output?: unknown | undefined;
+    is_error?: boolean | undefined;
+    debug_output?: unknown | undefined;
   };
 }
 
@@ -117,9 +117,10 @@ export class JsonParser {
         result.snippetCount += agent.annotated_snippets.length;
 
         for (const snippet of agent.annotated_snippets) {
-          for (let i = 0; i < snippet.tool_calls.length; i++) {
-            const toolCall = snippet.tool_calls[i];
-
+          for (const [
+            toolCallIndex,
+            toolCall,
+          ] of snippet.tool_calls.entries()) {
             try {
               // Parse the JSON string in tool_input
               const parsedToolInput = JSON.parse(toolCall.tool_input);
@@ -131,7 +132,7 @@ export class JsonParser {
                   sourceFile: filename,
                   agentName: agent.name,
                   snippetTitle: snippet.title,
-                  toolCallIndex: i,
+                  toolCallIndex,
                   originalToolInput: toolCall.tool_input,
                 },
                 rawData: {
@@ -160,7 +161,7 @@ export class JsonParser {
     } catch (error) {
       if (error instanceof z.ZodError) {
         result.errors.push(
-          `Schema validation failed: ${error.errors.map((e) => e.message).join(", ")}`
+          `Schema validation failed: ${error.issues.map((issue) => issue.message).join(", ")}`
         );
       } else if (error instanceof SyntaxError) {
         result.errors.push(`JSON parse error: ${error.message}`);
@@ -266,7 +267,7 @@ export class JsonParser {
       if (!grouped[toolCall.toolName]) {
         grouped[toolCall.toolName] = [];
       }
-      grouped[toolCall.toolName].push(toolCall);
+      grouped[toolCall.toolName]?.push(toolCall);
     }
 
     return grouped;
