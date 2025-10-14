@@ -208,11 +208,19 @@ export class ToolValidator {
 
     switch (toolName) {
       case "run_blocking_subagent": {
-        const subagentInput = toolInput as any;
-        if (subagentInput.prompt && subagentInput.prompt.length > 5000) {
+        // Use 'in' operator to narrow the union type
+        if (
+          "prompt" in toolInput &&
+          toolInput.prompt &&
+          toolInput.prompt.length > 5000
+        ) {
           warnings.push("Very long prompt may impact performance");
         }
-        if (subagentInput.name && /^\d+$/.test(subagentInput.name)) {
+        if (
+          "name" in toolInput &&
+          toolInput.name &&
+          /^\d+$/.test(toolInput.name)
+        ) {
           warnings.push(
             "Agent name is purely numeric, consider using descriptive name"
           );
@@ -221,24 +229,29 @@ export class ToolValidator {
       }
 
       case "web_search": {
-        const searchInput = toolInput as any;
-        if (searchInput.query && searchInput.query.length < 5) {
+        if (
+          "query" in toolInput &&
+          toolInput.query &&
+          toolInput.query.length < 5
+        ) {
           warnings.push("Very short query may not yield good results");
         }
         break;
       }
 
       case "web_fetch": {
-        const fetchInput = toolInput as any;
-        if (fetchInput.url && fetchInput.url.length > 500) {
+        if ("url" in toolInput && toolInput.url && toolInput.url.length > 500) {
           warnings.push("Very long URL may indicate malformed request");
         }
         break;
       }
 
       case "complete_task": {
-        const taskInput = toolInput as any;
-        if (taskInput.result && taskInput.result.length > 20000) {
+        if (
+          "result" in toolInput &&
+          toolInput.result &&
+          toolInput.result.length > 20000
+        ) {
           warnings.push("Very long result may impact readability");
         }
         break;

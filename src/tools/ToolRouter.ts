@@ -7,6 +7,8 @@ import type {
   WebSearchInput,
 } from "../../baml_client/types";
 
+import type { ToolInputType, ToolName } from "../core/schemas";
+
 import { validateToolInput } from "../core/schemas/agent-types";
 
 /**
@@ -48,7 +50,10 @@ export class ToolRouter {
   /**
    * Route a tool call to the appropriate service
    */
-  async routeToolCall(toolName: string, input: any): Promise<any> {
+  async routeToolCall(
+    toolName: string,
+    input: ToolInputType
+  ): Promise<unknown> {
     try {
       // Validate input using existing Zod schemas for compatibility
       const validatedInput = this.validateToolInput(toolName, input);
@@ -125,7 +130,10 @@ export class ToolRouter {
   /**
    * Validate tool input using existing schemas for backward compatibility
    */
-  private validateToolInput(toolName: string, input: any): any {
+  private validateToolInput(
+    toolName: string,
+    input: ToolInputType
+  ): ToolInputType {
     try {
       // Convert the tool name to match existing schema expectations
       const toolNameMap: Record<string, string> = {
@@ -143,7 +151,10 @@ export class ToolRouter {
       }
 
       // Use existing validation function from agent-types.ts
-      return validateToolInput(schemaToolName as any, JSON.stringify(input));
+      return validateToolInput(
+        schemaToolName as ToolName,
+        JSON.stringify(input)
+      );
     } catch (error) {
       console.warn(`Tool input validation failed for ${toolName}:`, error);
       // Return input as-is if validation fails (graceful degradation)
@@ -156,7 +167,7 @@ export class ToolRouter {
  * Web Search Service - handles web search queries
  */
 class WebSearchService {
-  async search(input: WebSearchInput): Promise<any> {
+  async search(input: WebSearchInput): Promise<unknown> {
     // Mock implementation - replace with actual web search API
     console.log(`🔍 Web search: "${input.query}"`);
 
@@ -181,7 +192,7 @@ class WebSearchService {
  * Web Fetch Service - retrieves complete webpage content
  */
 class WebFetchService {
-  async fetch(input: WebFetchInput): Promise<any> {
+  async fetch(input: WebFetchInput): Promise<unknown> {
     console.log(`📄 Web fetch: ${input.url}`);
 
     try {
@@ -204,7 +215,7 @@ class WebFetchService {
  * Google Drive Service - searches internal documents
  */
 class GoogleDriveService {
-  async search(input: GoogleDriveSearchInput): Promise<any> {
+  async search(input: GoogleDriveSearchInput): Promise<unknown> {
     console.log(`📁 Google Drive search: "${input.semantic_query}"`);
 
     // Mock implementation - replace with actual Google Drive API
@@ -229,7 +240,7 @@ class GoogleDriveService {
  * Gmail Service - searches email communications
  */
 class GmailService {
-  async search(input: GmailSearchInput): Promise<any> {
+  async search(input: GmailSearchInput): Promise<unknown> {
     console.log(`📧 Gmail search: "${input.query}"`);
 
     // Mock implementation - replace with actual Gmail API
@@ -254,7 +265,7 @@ class GmailService {
  * Slack Service - searches team communications
  */
 class SlackService {
-  async search(input: SlackSearchInput): Promise<any> {
+  async search(input: SlackSearchInput): Promise<unknown> {
     console.log(`💬 Slack search: "${input.query}"`);
 
     // Mock implementation - replace with actual Slack API
@@ -279,7 +290,7 @@ class SlackService {
  * Google Calendar Service - searches calendar events
  */
 class GcalService {
-  async search(input: GcalSearchInput): Promise<any> {
+  async search(input: GcalSearchInput): Promise<unknown> {
     console.log(`📅 Google Calendar search: "${input.query}"`);
 
     // Mock implementation - replace with actual Google Calendar API
