@@ -1,0 +1,250 @@
+import { Data, type ParseResult } from "effect";
+
+// ============================================================================
+// BAML-RELATED ERRORS
+// ============================================================================
+
+/**
+ * BamlExecutionError - Failures in LLM function calls
+ *
+ * These are EXPECTED and RECOVERABLE errors that occur during normal operation
+ * when LLM calls fail due to rate limits, timeouts, or temporary issues.
+ *
+ * @example
+ * ```ts
+ * Effect.fail(new BamlExecutionError({
+ *   functionName: "DetermineResearchNeed",
+ *   input: { query, context },
+ *   cause: "Rate limit exceeded"
+ * }))
+ * ```
+ */
+export class BamlExecutionError extends Data.TaggedError("BamlExecutionError")<{
+  readonly functionName: string;
+  readonly input: unknown;
+  readonly cause: unknown;
+}> {}
+
+/**
+ * BamlParseError - Contract violation between BAML and TypeScript
+ *
+ * These are DEFECTS (bugs), not expected errors. They indicate that BAML
+ * generated output that doesn't match our schema, which should never happen
+ * in a correctly configured system.
+ *
+ * USE Effect.die FOR THESE, NOT Effect.fail
+ *
+ * @example
+ * ```ts
+ * Effect.die(new BamlParseError({
+ *   functionName: "PlanResearchStrategy",
+ *   rawOutput: bamlResult,
+ *   parseError: schemaError
+ * }))
+ * ```
+ */
+export class BamlParseError extends Data.TaggedError("BamlParseError")<{
+  readonly functionName: string;
+  readonly rawOutput: unknown;
+  readonly parseError: ParseResult.ParseError;
+}> {}
+
+// ============================================================================
+// ORCHESTRATION ERRORS
+// ============================================================================
+
+/**
+ * OrchestrationError - Failures in multi-agent coordination
+ *
+ * These errors occur during the orchestration process when agents cannot
+ * coordinate properly, resources are exhausted, or the research plan cannot
+ * be executed as designed.
+ */
+export class OrchestrationError extends Data.TaggedError("OrchestrationError")<{
+  readonly phase: "planning" | "execution" | "synthesis";
+  readonly reason: string;
+  readonly context?: Record<string, unknown>;
+}> {}
+
+/**
+ * SubagentExecutionError - Individual agent failures
+ *
+ * Tracks failures of individual research agents during execution.
+ * The `canRetry` flag guides recovery strategy.
+ */
+export class SubagentExecutionError extends Data.TaggedError(
+  "SubagentExecutionError"
+)<{
+  readonly agentName: string;
+  readonly taskDescription: string;
+  readonly cause: unknown;
+  readonly canRetry: boolean;
+}> {}
+
+// ============================================================================
+// TOOL-RELATED ERRORS
+// ============================================================================
+
+/**
+ * ToolRoutingError - Tool execution and routing failures
+ *
+ * Covers three main failure modes:
+ * - not_found: Tool doesn't exist in the registry
+ * - invalid_input: Tool input validation failed
+ * - execution_failed: Tool executed but encountered an error
+ */
+export class ToolRoutingError extends Data.TaggedError("ToolRoutingError")<{
+  readonly toolName: string;
+  readonly reason: "not_found" | "invalid_input" | "execution_failed";
+  readonly details?: string;
+}> {}
+
+/**
+ * ToolValidationError - Tool input validation failures
+ *
+ * Specifically for schema validation failures on tool inputs.
+ * Provides detailed validation issues for debugging.
+ */
+export class ToolValidationError extends Data.TaggedError(
+  "ToolValidationError"
+)<{
+  readonly toolName: string;
+  readonly input: unknown;
+  readonly issues: ReadonlyArray<string>;
+}> {}
+
+// ============================================================================
+// SESSION MANAGEMENT ERRORS
+// ============================================================================
+
+/**
+ * SessionNotFoundError - Missing session lookups
+ *
+ * Thrown when attempting to retrieve a session that doesn't exist
+ * in the active sessions or history.
+ */
+export class SessionNotFoundError extends Data.TaggedError(
+  "SessionNotFoundError"
+)<{
+  readonly sessionId: string;
+}> {}
+
+/**
+ * SessionStateError - Invalid state transitions
+ *
+ * Prevents invalid state machine transitions in the session lifecycle.
+ * Ensures sessions follow the correct flow: initializing → planning →
+ * executing → synthesizing → completed/failed
+ */
+export class SessionStateError extends Data.TaggedError("SessionStateError")<{
+  readonly sessionId: string;
+  readonly currentState: string;
+  readonly attemptedTransition: string;
+}> {}
+
+// ============================================================================
+// VALIDATION ERRORS
+// ============================================================================
+
+/**
+ * ValidationError - CLI and input validation errors
+ *
+ * General-purpose validation error for user inputs, CLI arguments,
+ * and other validation scenarios that don't fit specific error types.
+ */
+export class ValidationError extends Data.TaggedError("ValidationError")<{
+  readonly path: ReadonlyArray<string>;
+  readonly issues: ReadonlyArray<string>;
+}> {}
+
+// ============================================================================
+// ERROR UNION TYPES FOR COMMON PATTERNS
+// ============================================================================
+
+/**
+ * Union of all BAML-related errors for function signatures
+ */
+export type BamlError = BamlExecutionError | BamlParseError;
+
+/**
+ * Union of all tool-related errors for tool execution signatures
+ */
+export type ToolError = ToolRoutingError | ToolValidationError;
+
+/**
+ * Union of all session-related errors for session management signatures
+ */
+export type SessionError = SessionNotFoundError | SessionStateError;
+
+/**
+ * Union of all orchestration-related errors for multi-agent coordination
+ */
+export type ResearchError =
+  | OrchestrationError
+  | SubagentExecutionError
+  | BamlError
+  | ToolError
+  | SessionError;
+
+// ============================================================================
+// ERROR HELPERS
+// ============================================================================
+
+/**
+ * Helper to determine if an error is retryable
+ */
+export const isRetryableError = (
+  error: unknown
+): error is BamlExecutionError | SubagentExecutionError => {
+  if (error instanceof BamlExecutionError) {
+    return true;
+  }
+  if (
+    error instanceof SubagentExecutionError &&
+    (error as SubagentExecutionError).canRetry
+  ) {
+    return true;
+  }
+  return false;
+};
+
+/**
+ * Helper to determine if an error is a defect (should use Effect.die)
+ */
+export const isDefect = (error: unknown): error is BamlParseError => {
+  return error instanceof BamlParseError;
+};
+
+/**
+ * Helper to extract error message for logging
+ */
+export const getErrorMessage = (error: unknown): string => {
+  if (error instanceof BamlExecutionError) {
+    return `BAML ${error.functionName} failed: ${String(error.cause)}`;
+  }
+  if (error instanceof BamlParseError) {
+    return `BAML ${error.functionName} parse error: Schema validation failed`;
+  }
+  if (error instanceof OrchestrationError) {
+    return `Orchestration failed in ${error.phase}: ${error.reason}`;
+  }
+  if (error instanceof SubagentExecutionError) {
+    return `Subagent ${error.agentName} failed: ${String(error.cause)}`;
+  }
+  if (error instanceof ToolRoutingError) {
+    return `Tool ${error.toolName} ${error.reason}: ${error.details || "No details"}`;
+  }
+  if (error instanceof ToolValidationError) {
+    return `Tool ${error.toolName} validation failed: ${error.issues.join(", ")}`;
+  }
+  if (error instanceof SessionNotFoundError) {
+    return `Session not found: ${error.sessionId}`;
+  }
+  if (error instanceof SessionStateError) {
+    return `Invalid session transition from ${error.currentState} to ${error.attemptedTransition}`;
+  }
+  if (error instanceof ValidationError) {
+    return `Validation error at ${error.path.join(".")}: ${error.issues.join(", ")}`;
+  }
+  return String(error);
+};
