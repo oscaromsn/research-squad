@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This document provides a unified set of rules, patterns, and best practices for developing high-quality, idiomatic, and production-ready applications using the Effect-TS framework. Adherence to these guidelines is mandatory.
+This document provides a unified set of rules, patterns, and best practices for developing high-quality, idiomatic, and production-ready applications using the Effect framework. Adherence to these guidelines is mandatory.
 
 ## 🚨 HIGHEST PRIORITY RULES 🚨
 
