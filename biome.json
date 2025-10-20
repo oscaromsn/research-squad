@@ -129,8 +129,7 @@
         "noAccumulatingSpread": "error",
         "noBarrelFile": "off",
         "noDelete": "error",
-        "noReExportAll": "error",
-        "noNamespaceImport": "error"
+        "noReExportAll": "error"
       },
       "security": {
         "recommended": true,
