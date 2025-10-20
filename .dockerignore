@@ -1,0 +1,118 @@
+# =============================================================================
+# Docker Build Context Exclusions
+# =============================================================================
+#
+# This file excludes unnecessary files from the Docker build context to:
+# - Speed up build times
+# - Reduce image size
+# - Prevent sensitive data leakage
+#
+# =============================================================================
+
+# Node & Bun
+node_modules/
+.bun/
+bun.lock.b
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs (will be regenerated)
+dist/
+build/
+*.tsbuildinfo
+coverage/
+
+# Development files
+.env
+.env.*
+!.env.example
+*.local
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (not needed in runtime)
+docs/
+*.md
+!README.md
+
+# Test files
+tests/
+**/__tests__/
+**/*.test.ts
+**/*.spec.ts
+test-output/
+.vitest/
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+
+# Docker files (no nested builds)
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Development scripts
+scripts/
+
+# Linting and formatting configs
+.eslintrc*
+.prettierrc*
+biome.json
+.editorconfig
+
+# TypeScript source maps (use compiled JS)
+**/*.map
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Repomix outputs
+repomix-output.xml
+repomix.config.json
+
+# BAML playground and temp files
+baml_src/**/*.test.baml
+baml_src/**/playground/
+
+# Example files (not needed in production)
+examples/
+src/examples/
+
+# Debug artifacts
+debug_artifacts/
+*.har
+*.log
+
+# Analysis and reports
+test-results/
+coverage/
+*.tgz
+
+# Keep these files (explicitly allow):
+# - package.json (needed for dependencies)
+# - bun.lock (for reproducible builds)
+# - src/ (source code)
+# - baml_src/ (BAML definitions)
+# - baml_client/ (will be regenerated but good to have)

@@ -1,0 +1,130 @@
+# =============================================================================
+# Prometheus Configuration for Research Squad
+# =============================================================================
+#
+# This configuration file defines:
+# - Global scraping settings
+# - Alerting rules (if enabled)
+# - Scrape targets for metrics collection
+#
+# Metrics are collected from:
+# - Research Squad application (/metrics endpoint)
+# - Prometheus itself (self-monitoring)
+# - Jaeger (tracing metrics)
+#
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Global Configuration
+# -----------------------------------------------------------------------------
+global:
+  # How frequently to scrape targets
+  scrape_interval: 15s
+
+  # How long to wait before timing out a scrape request
+  scrape_timeout: 10s
+
+  # How frequently to evaluate alerting rules
+  evaluation_interval: 15s
+
+  # Labels to attach to all time series and alerts
+  external_labels:
+    cluster: 'research-squad-local'
+    environment: 'development'
+
+# -----------------------------------------------------------------------------
+# Alerting Configuration (optional)
+# -----------------------------------------------------------------------------
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets:
+#           - alertmanager:9093
+
+# -----------------------------------------------------------------------------
+# Rule Files (optional)
+# -----------------------------------------------------------------------------
+# rule_files:
+#   - "alerts.yml"
+
+# -----------------------------------------------------------------------------
+# Scrape Configurations
+# -----------------------------------------------------------------------------
+scrape_configs:
+  # ---------------------------------------------------------------------------
+  # Prometheus Self-Monitoring
+  # ---------------------------------------------------------------------------
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          component: 'monitoring'
+
+  # ---------------------------------------------------------------------------
+  # Research Squad Application Metrics
+  # ---------------------------------------------------------------------------
+  - job_name: 'research-squad'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['research-squad:9464']
+        labels:
+          service: 'research-squad'
+          component: 'application'
+          version: '1.0.0'
+
+    # Metric relabeling (optional - customize as needed)
+    metric_relabel_configs:
+      # Drop high-cardinality metrics if needed
+      # - source_labels: [__name__]
+      #   regex: 'high_cardinality_metric.*'
+      #   action: drop
+
+      # Add custom labels
+      - target_label: 'app'
+        replacement: 'research-squad'
+
+  # ---------------------------------------------------------------------------
+  # Jaeger Tracing Metrics
+  # ---------------------------------------------------------------------------
+  - job_name: 'jaeger'
+    scrape_interval: 15s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['jaeger:14269']
+        labels:
+          service: 'jaeger'
+          component: 'tracing'
+
+# =============================================================================
+# Key Metrics to Monitor
+# =============================================================================
+#
+# Application Metrics (from MetricsService):
+# - queries_processed_total        # Counter: total queries processed
+# - queries_failed_total           # Counter: total failed queries
+# - query_duration_seconds         # Histogram: query processing time
+# - task_duration_seconds          # Histogram: subagent task time
+# - active_sessions                # Gauge: current active sessions
+#
+# Example Prometheus Queries:
+#
+# 1. Query success rate:
+#    rate(queries_processed_total[5m]) /
+#    (rate(queries_processed_total[5m]) + rate(queries_failed_total[5m]))
+#
+# 2. P95 query duration:
+#    histogram_quantile(0.95, rate(query_duration_seconds_bucket[5m]))
+#
+# 3. Queries per minute:
+#    rate(queries_processed_total[1m]) * 60
+#
+# 4. Active sessions trend:
+#    active_sessions
+#
+# 5. Error rate:
+#    rate(queries_failed_total[5m])
+#
+# =============================================================================

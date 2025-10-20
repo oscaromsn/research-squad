@@ -1,0 +1,227 @@
+# =============================================================================
+# Research Squad - Complete Observability Stack
+# =============================================================================
+#
+# This docker-compose file provides a complete development and testing
+# environment with full observability capabilities:
+#
+# Services:
+# - research-squad: Main application (Bun + Effect)
+# - jaeger: Distributed tracing (OpenTelemetry)
+# - prometheus: Metrics collection
+# - grafana: Metrics visualization dashboard
+#
+# Usage:
+#   docker-compose up -d              # Start all services
+#   docker-compose logs -f research-squad  # Follow app logs
+#   docker-compose down               # Stop all services
+#
+# Access:
+#   Application: http://localhost:3000
+#   Jaeger UI: http://localhost:16686
+#   Prometheus: http://localhost:9090
+#   Grafana: http://localhost:3001 (admin/admin)
+#
+# =============================================================================
+
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # Research Squad Application
+  # ---------------------------------------------------------------------------
+  research-squad:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: research-squad
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Application
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: info
+
+      # API Keys (from .env file)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      BRAVE_API_KEY: ${BRAVE_API_KEY}
+
+      # OpenTelemetry Configuration
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: research-squad
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: prometheus
+      OTEL_LOGS_EXPORTER: none
+
+      # Prometheus Metrics
+      PROMETHEUS_PORT: 9464
+      PROMETHEUS_METRICS_PATH: /metrics
+    volumes:
+      # Persist session data
+      - ./data:/app/data
+      # Mount logs directory
+      - ./logs:/app/logs
+    depends_on:
+      - jaeger
+      - prometheus
+    networks:
+      - research-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ---------------------------------------------------------------------------
+  # Jaeger - Distributed Tracing
+  # ---------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/all-in-one:1.52
+    container_name: research-squad-jaeger
+    restart: unless-stopped
+    ports:
+      # Jaeger UI
+      - "16686:16686"
+      # OTLP gRPC receiver
+      - "4317:4317"
+      # OTLP HTTP receiver
+      - "4318:4318"
+      # Jaeger agent (deprecated but included for compatibility)
+      - "6831:6831/udp"
+      # Jaeger collector (deprecated)
+      - "14250:14250"
+      # Zipkin compatible endpoint (optional)
+      - "9411:9411"
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      LOG_LEVEL: info
+    networks:
+      - research-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:14269/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Prometheus - Metrics Collection
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.48.1
+    container_name: research-squad-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      # Mount prometheus configuration
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Persist metrics data
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+      - '--storage.tsdb.retention.time=30d'
+    networks:
+      - research-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Grafana - Metrics Visualization
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: research-squad-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      # Admin credentials
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      # Anonymous access for demo
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Dashboards
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/research-squad.json
+    volumes:
+      # Persist Grafana data
+      - grafana-data:/var/lib/grafana
+      # Provision Prometheus datasource
+      - ./config/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      # Provision dashboards
+      - ./config/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - research-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  research-network:
+    driver: bridge
+    name: research-squad-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  prometheus-data:
+    name: research-squad-prometheus-data
+  grafana-data:
+    name: research-squad-grafana-data
+
+# =============================================================================
+# Usage Examples
+# =============================================================================
+#
+# Start all services:
+#   docker-compose up -d
+#
+# View logs:
+#   docker-compose logs -f research-squad
+#   docker-compose logs -f jaeger
+#
+# Run a query:
+#   docker-compose exec research-squad bun run src/main.ts query "What is Effect-TS?" --verbose
+#
+# List sessions:
+#   docker-compose exec research-squad bun run src/main.ts list-sessions
+#
+# Validate BAML:
+#   docker-compose exec research-squad bun run src/main.ts validate-baml
+#
+# Stop all services:
+#   docker-compose down
+#
+# Stop and remove volumes:
+#   docker-compose down -v
+#
+# Rebuild application:
+#   docker-compose build research-squad
+#   docker-compose up -d research-squad
+#
+# Access observability tools:
+#   - Jaeger UI: http://localhost:16686
+#   - Prometheus: http://localhost:9090
+#   - Grafana: http://localhost:3001 (login: admin/admin)
+#
+# =============================================================================
