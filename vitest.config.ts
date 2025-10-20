@@ -5,6 +5,6 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     globals: false, // Effect tests use explicit imports
     environment: "node",
-    testTimeout: 30000, // Multi-agent tests may take time
+    testTimeout: 120000, // Integration tests with real API calls need more time
   },
 });
