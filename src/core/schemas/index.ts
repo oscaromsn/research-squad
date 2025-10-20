@@ -1,5 +1,67 @@
-// Central export for all schemas
+// Central export for all schemas - now re-exporting from domain/models for Effect Schema
 
+// ============================================================================
+// AGENT TYPE SCHEMAS - from domain/models/agent-types
+// ============================================================================
+export type {
+  Agent,
+  AgentStatus,
+  AnnotatedSnippet,
+  MultiAgentResearchSystem,
+  ParsedDescriptionUnion,
+  ParsedSubagentPrompt,
+  QueryType,
+  ResearchBudget,
+  ResearchPhase,
+  ResearchSession,
+  ResearchStrategy,
+  RunBlockingSubagentDescription,
+  SessionStatus,
+  SourceQuality,
+  SourceQualityValidationResult,
+  StructuredAnalysis,
+  SubagentPromptObject,
+  SubagentTask,
+  SystemConfig,
+  ThinkingBlock,
+  ToolCall,
+  ToolCallDescription,
+  ToolUsageValidationResult,
+  WebSearchDescription,
+} from "../../domain/models/agent-types.js";
+export {
+  Agent as AgentSchema,
+  AgentStatus as AgentStatusSchema,
+  AnnotatedSnippet as AnnotatedSnippetSchema,
+  ModelConfig as ModelConfigSchema,
+  MultiAgentResearchSystem as MultiAgentResearchSystemSchema,
+  ParsedDescriptionUnion as ToolInputSchema,
+  ParsedSubagentPrompt as ParsedSubagentPromptSchema,
+  QueryType as QueryTypeSchema,
+  ResearchBudget as ResearchBudgetSchema,
+  ResearchPhase as ResearchPhaseSchema,
+  ResearchSession as ResearchSessionSchema,
+  ResearchStrategy as ResearchStrategySchema,
+  RichContent as RichContentSchema,
+  RichContentItem as RichContentItemSchema,
+  RunBlockingSubagentDescription as RunBlockingSubagentDescriptionSchema,
+  SourceQuality as SourceQualitySchema,
+  SourceQualityValidationResult as SourceQualityValidationResultSchema,
+  StructuredAnalysis as StructuredAnalysisSchema,
+  SubagentPromptObject as SubagentPromptObjectSchema,
+  SubagentTask as SubagentTaskSchema,
+  SystemConfig as SystemConfigSchema,
+  ThinkingBlock as ThinkingBlockSchema,
+  ToolCall as ToolCallSchema,
+  ToolCallDescription as ToolCallDescriptionSchema,
+  ToolName as ToolNameSchema,
+  ToolOutput as ToolOutputSchema,
+  ToolUsageValidationResult as ToolUsageValidationResultSchema,
+  WebSearchDescription as WebSearchDescriptionSchema,
+} from "../../domain/models/agent-types.js";
+// ============================================================================
+// TOOL INPUT SCHEMAS - from domain/models/tool-inputs
+// ============================================================================
 export type {
   CompleteTaskInput,
   GcalSearchInput,
@@ -12,22 +74,24 @@ export type {
   ToolName,
   WebFetchInput,
   WebSearchInput,
-} from "../../validation/schemas/tool-input-schemas";
-// ============================================================================
-// TOOL INPUT SCHEMAS - from validation/schemas/tool-input-schemas
-// ============================================================================
+} from "../../domain/models/tool-inputs.js";
 export {
-  CompleteTaskInputSchema,
-  GcalSearchInputSchema,
-  GmailSearchInputSchema,
-  GoogleDriveSearchInputSchema,
-  LaunchExtendedSearchTaskInputSchema,
-  RunBlockingSubagentInputSchema,
-  SlackSearchInputSchema,
+  CompleteTaskInput as CompleteTaskInputSchema,
+  createSubagentPrompt,
+  GcalSearchInput as GcalSearchInputSchema,
+  GmailSearchInput as GmailSearchInputSchema,
+  GoogleDriveSearchInput as GoogleDriveSearchInputSchema,
+  LaunchExtendedSearchTaskInput as LaunchExtendedSearchTaskInputSchema,
+  RunBlockingSubagentInput as RunBlockingSubagentInputSchema,
+  SlackSearchInput as SlackSearchInputSchema,
   ToolInputSchemas,
-  WebFetchInputSchema,
-  WebSearchInputSchema,
-} from "../../validation/schemas/tool-input-schemas";
+  validateToolInput,
+  WebFetchInput as WebFetchInputSchema,
+  WebSearchInput as WebSearchInputSchema,
+} from "../../domain/models/tool-inputs.js";
+// ============================================================================
+// VALIDATION RESULT SCHEMAS - from validation/schemas/validation-result-schemas
+// ============================================================================
 export type {
   CrossValidationResult,
   HarAnalysis,
@@ -36,10 +100,7 @@ export type {
   ValidationError,
   ValidationResult,
   ValidationSummary,
-} from "../../validation/schemas/validation-result-schemas";
-// ============================================================================
-// VALIDATION RESULT SCHEMAS - from validation/schemas/validation-result-schemas
-// ============================================================================
+} from "../../validation/schemas/validation-result-schemas.js";
 export {
   CrossValidationResultSchema,
   createErrorResult,
@@ -51,86 +112,7 @@ export {
   ValidationErrorSchema,
   ValidationResultSchema,
   ValidationSummarySchema,
-} from "../../validation/schemas/validation-result-schemas";
-export type {
-  Agent,
-  AgentStatus,
-  AnnotatedSnippet,
-  CompleteTaskInput as CompleteTaskInputFromAgentTypes,
-  GcalSearchInput as GcalSearchInputFromAgentTypes,
-  GmailSearchInput as GmailSearchInputFromAgentTypes,
-  GoogleDriveSearchInput as GoogleDriveSearchInputFromAgentTypes,
-  LaunchExtendedSearchTaskInput as LaunchExtendedSearchTaskInputFromAgentTypes,
-  MultiAgentResearchSystem,
-  ParsedDescriptionUnion,
-  ParsedSubagentPrompt,
-  QueryType,
-  ResearchBudget,
-  ResearchPhase,
-  ResearchSession,
-  ResearchStrategy,
-  RunBlockingSubagentDescription,
-  RunBlockingSubagentInput as RunBlockingSubagentInputFromAgentTypes,
-  SlackSearchInput as SlackSearchInputFromAgentTypes,
-  SourceQuality,
-  SourceQualityValidationResult,
-  StructuredAnalysis,
-  SubagentPromptObject,
-  SubagentTask,
-  SystemConfig,
-  ThinkingBlock,
-  ToolCall,
-  ToolCallDescription,
-  ToolName as ToolNameFromAgentTypes,
-  ToolUsageValidationResult,
-  WebFetchInput as WebFetchInputFromAgentTypes,
-  WebSearchDescription,
-  WebSearchInput as WebSearchInputFromAgentTypes,
-} from "./agent-types";
-// ============================================================================
-// AGENT TYPE SCHEMAS - from ./agent-types
-// ============================================================================
-export {
-  AgentSchema,
-  AgentStatusSchema,
-  AnnotatedSnippetSchema,
-  CompleteTaskInputSchema as CompleteTaskInputSchemaFromAgentTypes,
-  createSubagentPrompt,
-  GcalSearchInputSchema as GcalSearchInputSchemaFromAgentTypes,
-  GmailSearchInputSchema as GmailSearchInputSchemaFromAgentTypes,
-  GoogleDriveSearchInputSchema as GoogleDriveSearchInputSchemaFromAgentTypes,
-  LaunchExtendedSearchTaskInputSchema as LaunchExtendedSearchTaskInputSchemaFromAgentTypes,
-  ModelConfigSchema,
-  MultiAgentResearchSystemSchema,
-  ParsedSubagentPromptSchema,
-  QueryTypeSchema,
-  ResearchBudgetSchema,
-  ResearchPhaseSchema,
-  ResearchSessionSchema,
-  ResearchStrategySchema,
-  RichContentItemSchema,
-  RichContentSchema,
-  RunBlockingSubagentDescriptionSchema,
-  RunBlockingSubagentInputSchema as RunBlockingSubagentInputSchemaFromAgentTypes,
-  SlackSearchInputSchema as SlackSearchInputSchemaFromAgentTypes,
-  SourceQualitySchema,
-  SourceQualityValidationResultSchema,
-  StructuredAnalysisSchema,
-  SubagentPromptObjectSchema,
-  SubagentTaskSchema,
-  SystemConfigSchema,
-  ThinkingBlockSchema,
-  ToolCallDescriptionSchema,
-  ToolCallSchema,
-  ToolInputSchema,
-  ToolNameSchema,
-  ToolOutputSchema,
-  ToolUsageValidationResultSchema,
-  validateToolInput,
-  WebFetchInputSchema as WebFetchInputSchemaFromAgentTypes,
-  WebSearchDescriptionSchema,
-  WebSearchInputSchema as WebSearchInputSchemaFromAgentTypes,
-} from "./agent-types";
+} from "../../validation/schemas/validation-result-schemas.js";
 
 // ============================================================================
 // VALIDATION UTILITIES - from ./validation

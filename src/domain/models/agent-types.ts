@@ -425,3 +425,252 @@ export class SystemConfig extends Schema.Class<SystemConfig>("SystemConfig")({
   enable_interleaved_thinking: Schema.Boolean,
   quality_requirements: QualityRequirements,
 }) {}
+
+// ============================================================================
+// STRUCTURED DESCRIPTION SCHEMAS
+// ============================================================================
+
+/**
+ * Structured analysis section found in tool call descriptions
+ * Captures the rich metadata embedded in description markdown
+ */
+export class StructuredAnalysis extends Schema.Class<StructuredAnalysis>(
+  "StructuredAnalysis"
+)({
+  task_type: Schema.optional(Schema.String),
+  time_period: Schema.optional(Schema.String),
+  geographic_focus: Schema.optional(Schema.String),
+  research_objectives: Schema.optional(Schema.Array(Schema.String)),
+  key_methodology: Schema.optional(Schema.Array(Schema.String)),
+  target_sources: Schema.optional(Schema.Array(Schema.String)),
+  central_question: Schema.optional(Schema.String),
+  agent_role: Schema.optional(Schema.String),
+  scope_boundaries: Schema.optional(Schema.Array(Schema.String)),
+}) {}
+
+/**
+ * Parsed structure of tool call descriptions that contain rich markdown
+ * Used for run_blocking_subagent and other complex tool calls
+ */
+export class ToolCallDescription extends Schema.Class<ToolCallDescription>(
+  "ToolCallDescription"
+)({
+  summary: Schema.String.pipe(
+    Schema.annotations({
+      description: "Summary section of the description",
+    })
+  ),
+  structured_analysis: Schema.optional(StructuredAnalysis),
+  raw_description: Schema.String.pipe(
+    Schema.annotations({
+      description: "Original raw description text",
+    })
+  ),
+}) {}
+
+/**
+ * Agent profile information in subagent descriptions
+ */
+export class AgentProfile extends Schema.Class<AgentProfile>("AgentProfile")({
+  role: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  agent: Schema.optional(Schema.String),
+}) {}
+
+/**
+ * Structured analysis for subagent descriptions
+ */
+export class SubagentStructuredAnalysis extends Schema.Class<SubagentStructuredAnalysis>(
+  "SubagentStructuredAnalysis"
+)({
+  agent_profile: Schema.optional(AgentProfile),
+  task_type: Schema.optional(Schema.String),
+  research_objectives: Schema.optional(Schema.Array(Schema.String)),
+  primary_sources: Schema.optional(Schema.Array(Schema.String)),
+  methodology: Schema.optional(Schema.String),
+  research_targets: Schema.optional(Schema.Array(Schema.String)),
+  research_framework: Schema.optional(Schema.String),
+  expected_output: Schema.optional(Schema.String),
+  agent_configuration: Schema.optional(Schema.Unknown),
+}) {}
+
+/**
+ * Key elements in subagent descriptions
+ */
+export class SubagentKeyElements extends Schema.Class<SubagentKeyElements>(
+  "SubagentKeyElements"
+)({
+  agent_name: Schema.optional(Schema.String),
+  task_type: Schema.optional(Schema.String),
+  research_objectives: Schema.optional(Schema.Array(Schema.String)),
+  primary_sources: Schema.optional(Schema.Array(Schema.String)),
+  context: Schema.optional(Schema.String),
+}) {}
+
+/**
+ * Specific description schema for run_blocking_subagent tool calls
+ * Captures the rich structured markdown consistently found in subagent descriptions
+ */
+export class RunBlockingSubagentDescription extends Schema.Class<RunBlockingSubagentDescription>(
+  "RunBlockingSubagentDescription"
+)({
+  summary: Schema.String,
+  structured_analysis: Schema.optional(SubagentStructuredAnalysis),
+  key_elements: Schema.optional(SubagentKeyElements),
+  content_analysis: Schema.optional(Schema.Unknown),
+}) {}
+
+/**
+ * Content analysis for web search descriptions
+ */
+export class WebSearchContentAnalysis extends Schema.Class<WebSearchContentAnalysis>(
+  "WebSearchContentAnalysis"
+)({
+  tool_used: Schema.optional(Schema.String),
+  query_focus: Schema.optional(Schema.String),
+  research_context: Schema.optional(Schema.String),
+  search_intent: Schema.optional(Schema.String),
+  time_period: Schema.optional(Schema.String),
+  geographic_scope: Schema.optional(Schema.String),
+  key_elements: Schema.optional(Schema.Array(Schema.String)),
+}) {}
+
+/**
+ * Alternative analysis format for web search
+ */
+export class WebSearchAnalysis extends Schema.Class<WebSearchAnalysis>(
+  "WebSearchAnalysis"
+)({
+  tool_used: Schema.optional(Schema.String),
+  query_focus: Schema.optional(Schema.String),
+  subject_area: Schema.optional(Schema.String),
+  research_intent: Schema.optional(Schema.String),
+}) {}
+
+/**
+ * Specific description schema for web_search tool calls
+ * Captures the analysis and annotations found in search descriptions
+ */
+export class WebSearchDescription extends Schema.Class<WebSearchDescription>(
+  "WebSearchDescription"
+)({
+  summary: Schema.String,
+  content_analysis: Schema.optional(WebSearchContentAnalysis),
+  analysis: Schema.optional(WebSearchAnalysis),
+  structured_annotations: Schema.optional(Schema.Unknown),
+}) {}
+
+/**
+ * Union type for parsed descriptions - allows tool-specific or generic parsing
+ */
+export const ParsedDescriptionUnion = Schema.Union(
+  RunBlockingSubagentDescription,
+  WebSearchDescription,
+  ToolCallDescription
+);
+
+export type ParsedDescriptionUnion = Schema.Schema.Type<
+  typeof ParsedDescriptionUnion
+>;
+
+/**
+ * Internal structure of subagent prompts for documentation
+ * This represents the template used to generate the actual prompt string
+ */
+export class SubagentPromptObject extends Schema.Class<SubagentPromptObject>(
+  "SubagentPromptObject"
+)({
+  task: Schema.String,
+  context: Schema.String,
+  specific_objectives: Schema.optional(Schema.Array(Schema.String)),
+  priority_sources: Schema.optional(Schema.Array(Schema.String)),
+  central_question: Schema.optional(Schema.String),
+  methodological_approach: Schema.optional(Schema.String),
+  scope_boundaries: Schema.optional(Schema.Array(Schema.String)),
+  expected_output: Schema.optional(Schema.String),
+  tools_available: Schema.optional(Schema.Array(Schema.String)),
+  budget_constraints: Schema.optional(Schema.String),
+}) {}
+
+/**
+ * Schema for parsing subagent prompts from the actual string content
+ * This schema is used to extract structured data from the prompt strings in logs
+ */
+export class ParsedSubagentPrompt extends Schema.Class<ParsedSubagentPrompt>(
+  "ParsedSubagentPrompt"
+)({
+  task: Schema.optional(Schema.String),
+  objectives: Schema.optional(Schema.Array(Schema.String)),
+  research_objectives: Schema.optional(Schema.Array(Schema.String)),
+  priority_sources: Schema.optional(Schema.Array(Schema.String)),
+  methodology: Schema.optional(Schema.String),
+  expected_output: Schema.optional(Schema.String),
+  tools_available: Schema.optional(Schema.Array(Schema.String)),
+  budget_constraints: Schema.optional(Schema.String),
+  central_question: Schema.optional(Schema.String),
+  context: Schema.optional(Schema.String),
+}) {}
+
+// ============================================================================
+// RESEARCH SESSION AND SYSTEM SCHEMAS
+// ============================================================================
+
+/**
+ * Session status enum
+ */
+export const SessionStatus = Schema.Literal("completed", "running", "failed");
+
+export type SessionStatus = Schema.Schema.Type<typeof SessionStatus>;
+
+/**
+ * Research session structure as found in JSON logs and used in implementation
+ * Based on actual log structure analysis - many planning fields are optional
+ * as they exist in HAR runtime data but not in final JSON export
+ */
+export class ResearchSession extends Schema.Class<ResearchSession>(
+  "ResearchSession"
+)({
+  // Core session identification (optional - not always persisted to JSON)
+  session_id: Schema.optional(Schema.UUID),
+  query: Schema.optional(Schema.String),
+
+  // Research planning data (optional - exists in HAR but not JSON export)
+  query_type: Schema.optional(QueryType),
+  research_strategy: Schema.optional(ResearchStrategy),
+  current_phase: Schema.optional(ResearchPhase),
+  budget: Schema.optional(ResearchBudget),
+
+  // Session state and results (always present in logs)
+  agents: Schema.Array(Agent),
+  status: SessionStatus,
+  total_actions: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
+  total_sources: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
+
+  // Timing and completion
+  started_at: Schema.DateTimeUtc,
+  completed_at: Schema.optional(Schema.DateTimeUtc),
+  finished_at: Schema.optional(Schema.DateTimeUtc),
+
+  // Content and error handling
+  memory: Schema.optional(Schema.String),
+  final_report: Schema.optional(
+    Schema.String.pipe(
+      Schema.annotations({
+        description:
+          "Final synthesized research report - extracted from complete_task tool calls",
+      })
+    )
+  ),
+  error: Schema.optional(Schema.Null),
+}) {}
+
+/**
+ * Complete system state
+ */
+export class MultiAgentResearchSystem extends Schema.Class<MultiAgentResearchSystem>(
+  "MultiAgentResearchSystem"
+)({
+  config: SystemConfig,
+  current_session: Schema.optional(ResearchSession),
+  session_history: Schema.Array(ResearchSession),
+}) {}

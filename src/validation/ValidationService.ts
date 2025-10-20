@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type {
   AgentFinding,
   ResearchDecision,
@@ -7,13 +8,13 @@ import type {
   ToolCall,
 } from "../../baml_client/types";
 import {
-  ResearchStrategySchema,
-  SourceQualitySchema,
-  SubagentTaskSchema,
-} from "../core/schemas/agent-types";
+  ResearchStrategy as ResearchStrategySchema,
+  SourceQuality as SourceQualitySchema,
+  SubagentTask as SubagentTaskSchema,
+} from "../domain/models/agent-types.js";
 
 /**
- * ValidationService bridges BAML outputs with existing Zod validation schemas
+ * ValidationService bridges BAML outputs with Effect Schema validation
  * Provides validation, quality checks, and compatibility with the existing system
  */
 export class ValidationService {
@@ -43,16 +44,16 @@ export class ValidationService {
    */
   validateResearchStrategy(strategy: ResearchStrategy): void {
     try {
-      // Convert BAML type to match existing Zod schema format
-      const zodStrategy = {
+      // Convert BAML type to match Effect schema format
+      const strategyData = {
         type: strategy.query_type,
         approach: strategy.approach,
         subagent_count: strategy.subagent_count,
         methodology: strategy.methodology,
       };
 
-      // Validate using existing Zod schema
-      ResearchStrategySchema.parse(zodStrategy);
+      // Validate using Effect schema
+      Schema.decodeUnknownSync(ResearchStrategySchema)(strategyData);
 
       // Additional business logic validation
       if (strategy.subagent_count < 1 || strategy.subagent_count > 20) {
@@ -78,16 +79,16 @@ export class ValidationService {
    */
   validateSubagentTask(task: SubagentTask): void {
     try {
-      // Convert BAML type to match existing Zod schema format
-      const zodTask = {
+      // Convert BAML type to match Effect schema format
+      const taskData = {
         name: task.name,
         prompt: task.prompt,
         priority: task.priority,
         dependencies: task.dependencies,
       };
 
-      // Validate using existing Zod schema
-      SubagentTaskSchema.parse(zodTask);
+      // Validate using Effect schema
+      Schema.decodeUnknownSync(SubagentTaskSchema)(taskData);
 
       // Additional validation
       if (task.prompt.length < 100) {
@@ -199,8 +200,8 @@ export class ValidationService {
    */
   validateSource(source: Source): void {
     try {
-      // Convert BAML type to match existing Zod schema format
-      const zodSource = {
+      // Convert BAML type to match Effect schema format
+      const sourceData = {
         is_primary_source: source.is_primary_source,
         authority_level: source.authority_level,
         recency: source.recency,
@@ -209,8 +210,8 @@ export class ValidationService {
         potential_issues: source.potential_issues,
       };
 
-      // Validate using existing Zod schema
-      SourceQualitySchema.parse(zodSource);
+      // Validate using Effect schema
+      Schema.decodeUnknownSync(SourceQualitySchema)(sourceData);
 
       // Additional validation
       if (!source.url || !this.isValidUrl(source.url)) {

@@ -303,3 +303,87 @@ export type ToolInputType =
   | SlackSearchInput
   | CompleteTaskInput
   | LaunchExtendedSearchTaskInput;
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+
+/**
+ * Validate tool input based on tool name
+ *
+ * Parses JSON string input and validates against the appropriate schema for the tool.
+ * Throws if validation fails with detailed error information.
+ *
+ * @param toolName - The name of the tool
+ * @param input - The JSON-stringified tool input
+ * @returns Decoded and validated tool input
+ * @throws {ParseError} If the input fails validation
+ */
+export const validateToolInput = (
+  toolName: ToolName,
+  input: string
+): ToolInputType => {
+  const parsed = JSON.parse(input);
+
+  switch (toolName) {
+    case "run_blocking_subagent":
+      return Schema.decodeUnknownSync(RunBlockingSubagentInput)(parsed);
+    case "web_search":
+      return Schema.decodeUnknownSync(WebSearchInput)(parsed);
+    case "web_fetch":
+      return Schema.decodeUnknownSync(WebFetchInput)(parsed);
+    case "google_drive_search":
+      return Schema.decodeUnknownSync(GoogleDriveSearchInput)(parsed);
+    case "gmail_search":
+      return Schema.decodeUnknownSync(GmailSearchInput)(parsed);
+    case "gcal_search":
+      return Schema.decodeUnknownSync(GcalSearchInput)(parsed);
+    case "slack_search":
+      return Schema.decodeUnknownSync(SlackSearchInput)(parsed);
+    case "launch_extended_search_task":
+      return Schema.decodeUnknownSync(LaunchExtendedSearchTaskInput)(parsed);
+    case "complete_task":
+      return Schema.decodeUnknownSync(CompleteTaskInput)(parsed);
+    default:
+      throw new Error(`Unknown tool name: ${toolName}`);
+  }
+};
+
+/**
+ * Create a standardized subagent prompt
+ *
+ * Generates a formatted prompt string for subagent tasks following the OODA loop methodology.
+ * Includes task description, context, available tools, budget constraints, and suggested sources.
+ *
+ * @param task - Main task description
+ * @param context - Context and background information
+ * @param tools - Array of available tool names
+ * @param budget - Maximum number of tool calls allowed
+ * @param sources - Optional array of suggested source URLs
+ * @returns Formatted subagent prompt string
+ */
+export const createSubagentPrompt = (
+  task: string,
+  context: string,
+  tools: readonly ToolName[],
+  budget: number,
+  sources?: readonly string[]
+): string => {
+  return `You are a research subagent working as part of a team. Your specific task is:
+
+${task}
+
+Context: ${context}
+
+Available tools: ${tools.join(", ")}
+Research budget: Maximum ${budget} tool calls
+${sources ? `Suggested sources: ${sources.join(", ")}` : ""}
+
+Follow the OODA loop methodology:
+1. Observe: What information is available and what's needed?
+2. Orient: What's the best approach given available tools and context?
+3. Decide: What specific tool should be used next?
+4. Act: Execute the tool call and analyze results
+
+Use parallel tool calls when possible for efficiency. Focus on high-quality, primary sources. Complete your task thoroughly but efficiently within the budget constraints.`;
+};

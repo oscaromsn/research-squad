@@ -1,13 +1,20 @@
+// Import Schema for validation
+import { Schema } from "effect";
+import type {
+  Agent,
+  QueryType,
+  ResearchStrategy,
+  SystemConfig,
+  ToolCall,
+} from "../../domain/models/agent-types.js";
 import {
-  type Agent,
-  createSubagentPrompt,
-  type QueryType,
-  type ResearchSession,
-  ResearchSessionSchema,
-  type ResearchStrategy,
-  type SystemConfig,
-  type ToolCall,
-} from "./agent-types";
+  ResearchSession,
+  type ResearchSession as ResearchSessionType,
+} from "../../domain/models/agent-types.js";
+import { createSubagentPrompt } from "../../domain/models/tool-inputs.js";
+
+// Re-export ResearchSession schema for compatibility
+export { ResearchSession as ResearchSessionSchema } from "../../domain/models/agent-types.js";
 
 // ============================================================================
 // QUERY ANALYSIS AND CLASSIFICATION
@@ -434,7 +441,7 @@ export function validateToolUsage(toolCalls: ToolCall[]): {
 export function createSession(
   query: string,
   _config: SystemConfig
-): ResearchSession {
+): ResearchSessionType {
   const analysis = analyzeQuery(query);
   const queryType = classifyQuery(query);
   const strategy = generateStrategy(queryType, {
@@ -450,8 +457,8 @@ export function createSession(
     research_strategy: strategy,
     current_phase: "assessment_and_breakdown",
     session_id: crypto.randomUUID(),
-    started_at: new Date().toISOString(),
-    status: "running",
+    started_at: new Date().toISOString() as any, // DateTimeUtc expects special format
+    status: "running" as const,
     total_sources: 0,
     total_actions: 0,
   };
@@ -460,17 +467,18 @@ export function createSession(
 /**
  * Validate complete research session
  */
-export function validateSession(session: unknown): ResearchSession {
-  return ResearchSessionSchema.parse(session);
+export function validateSession(session: unknown): ResearchSessionType {
+  // Use Effect Schema validation instead of Zod
+  return Schema.decodeUnknownSync(ResearchSession)(session);
 }
 
 /**
  * Update session phase
  */
 export function updatePhase(
-  session: ResearchSession,
-  newPhase: ResearchSession["current_phase"]
-): ResearchSession {
+  session: ResearchSessionType,
+  newPhase: ResearchSessionType["current_phase"]
+): ResearchSessionType {
   return {
     ...session,
     current_phase: newPhase,
@@ -481,9 +489,9 @@ export function updatePhase(
  * Add agent to session
  */
 export function addAgent(
-  session: ResearchSession,
+  session: ResearchSessionType,
   agent: Agent
-): ResearchSession {
+): ResearchSessionType {
   return {
     ...session,
     agents: [...session.agents, agent],
@@ -496,13 +504,13 @@ export function addAgent(
  * Complete session with final report
  */
 export function completeSession(
-  session: ResearchSession,
+  session: ResearchSessionType,
   finalReport: string
-): ResearchSession {
+): ResearchSessionType {
   return {
     ...session,
     current_phase: "citation_enhancement",
-    completed_at: new Date().toISOString(),
+    completed_at: new Date().toISOString() as any, // DateTimeUtc expects special format
     final_report: finalReport,
   };
 }
