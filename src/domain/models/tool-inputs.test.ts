@@ -1,6 +1,6 @@
-import { describe, it } from "vitest";
+import { assert, it } from "@effect/vitest";
 import { Effect, Exit, Schema } from "effect";
-import { assert } from "@effect/vitest";
+import { describe } from "vitest";
 import * as ToolInputs from "./tool-inputs.js";
 
 // ============================================================================
@@ -371,9 +371,7 @@ describe("Integration: Tool Input Validation", () => {
   it.effect("validates multiple tool inputs in sequence", () =>
     Effect.gen(function* () {
       // Simulate validating a sequence of tool calls
-      const webSearch = yield* Schema.decodeUnknown(
-        ToolInputs.WebSearchInput
-      )({
+      const webSearch = yield* Schema.decodeUnknown(ToolInputs.WebSearchInput)({
         query: "Effect-TS documentation",
       });
 

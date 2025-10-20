@@ -1,6 +1,6 @@
-import { assert } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import { Effect, Exit, Schema } from "effect";
-import { describe, it } from "vitest";
+import { describe } from "vitest";
 import * as Session from "./session.js";
 
 // ============================================================================
@@ -34,7 +34,9 @@ describe("SessionId Schema", () => {
   it.effect("rejects non-UUID strings", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(
-        Schema.decodeUnknown(Session.SessionId)("12345678-1234-1234-1234-12345678901g")
+        Schema.decodeUnknown(Session.SessionId)(
+          "12345678-1234-1234-1234-12345678901g"
+        )
       );
 
       assert.isTrue(Exit.isFailure(exit));
@@ -183,7 +185,8 @@ describe("SynthesizedResult Schema", () => {
   it.effect("accepts valid synthesized result", () =>
     Effect.gen(function* () {
       const result = yield* Schema.decodeUnknown(Session.SynthesizedResult)({
-        answer: "Effect is a powerful framework for building robust TypeScript applications",
+        answer:
+          "Effect is a powerful framework for building robust TypeScript applications",
         key_findings: [
           "Effect provides comprehensive error handling",
           "Effect supports structured concurrency",
@@ -194,7 +197,8 @@ describe("SynthesizedResult Schema", () => {
           "https://github.com/Effect-TS/effect",
         ],
         confidence_level: 0.9,
-        methodology_notes: "Used multi-agent parallel research with web search and documentation analysis",
+        methodology_notes:
+          "Used multi-agent parallel research with web search and documentation analysis",
         limitations: [
           "Limited to publicly available documentation",
           "No access to internal Effect team discussions",
@@ -314,10 +318,7 @@ describe("Helper Functions", () => {
   });
 
   it("createNewSession creates valid session", () => {
-    const session = Session.createNewSession(
-      "Test query",
-      "Test context"
-    );
+    const session = Session.createNewSession("Test query", "Test context");
 
     assert.strictEqual(session.query, "Test query");
     assert.strictEqual(session.context, "Test context");
@@ -326,16 +327,22 @@ describe("Helper Functions", () => {
   });
 
   it("isSessionComplete identifies terminal states", () => {
-    const completedSession = Session.createNewSession("Test");
-    completedSession.status = "completed";
+    const completedSession = new Session.ResearchSession({
+      ...Session.createNewSession("Test"),
+      status: "completed",
+    });
     assert.isTrue(Session.isSessionComplete(completedSession));
 
-    const failedSession = Session.createNewSession("Test");
-    failedSession.status = "failed";
+    const failedSession = new Session.ResearchSession({
+      ...Session.createNewSession("Test"),
+      status: "failed",
+    });
     assert.isTrue(Session.isSessionComplete(failedSession));
 
-    const activeSession = Session.createNewSession("Test");
-    activeSession.status = "executing";
+    const activeSession = new Session.ResearchSession({
+      ...Session.createNewSession("Test"),
+      status: "executing",
+    });
     assert.isFalse(Session.isSessionComplete(activeSession));
   });
 

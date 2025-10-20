@@ -1,6 +1,6 @@
-import { describe, it } from "vitest";
+import { assert, it } from "@effect/vitest";
 import { Effect, Exit, Schema } from "effect";
-import { assert } from "@effect/vitest";
+import { describe } from "vitest";
 import * as AgentTypes from "./agent-types.js";
 
 // ============================================================================
