@@ -1,4 +1,9 @@
 import { type Brand, DateTime, Schema } from "effect";
+import {
+  BamlAgentFindingStruct,
+  BamlResearchDecisionStruct,
+  BamlResearchStrategyStruct,
+} from "./baml-types.js";
 
 // ============================================================================
 // BRANDED TYPES FOR SESSION IDENTIFIERS
@@ -227,16 +232,16 @@ export class ResearchSession extends Schema.Class<ResearchSession>(
    * Research need analysis from initial assessment
    * Populated during the planning phase
    */
-  researchNeed: Schema.optional(Schema.Unknown),
+  researchNeed: Schema.optional(BamlResearchDecisionStruct),
 
   /**
    * Research strategy determined during planning
    * Defines the approach and resource allocation
    */
-  strategy: Schema.optional(Schema.Unknown),
+  strategy: Schema.optional(BamlResearchStrategyStruct),
 
   // Execution results (BAML-typed AgentFinding objects)
-  agentFindings: Schema.Array(Schema.Unknown).pipe(
+  agentFindings: Schema.Array(BamlAgentFindingStruct).pipe(
     Schema.annotations({
       description: "Findings from all subagents (BAML AgentFinding type)",
     })
