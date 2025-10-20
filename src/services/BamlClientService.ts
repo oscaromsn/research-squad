@@ -442,7 +442,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
               return yield* Effect.tryPromise({
                 try: () =>
                   b.SynthesizeFindings(
-                    findings as AgentFinding[],
+                    [...findings], // Convert readonly array to mutable
                     strategy,
                     originalQuery,
                     currentDate
@@ -507,7 +507,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 try: () =>
                   b.EvaluateResearchCompleteness(
                     query,
-                    findings as AgentFinding[],
+                    [...findings], // Convert readonly array to mutable
                     strategy
                   ),
                 catch: (error) =>

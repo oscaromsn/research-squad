@@ -1,5 +1,8 @@
 import { Chunk, DateTime, Effect, HashMap, Option, Ref } from "effect";
-import type { AgentFinding } from "../../baml_client/types.js";
+import type {
+  AgentFinding,
+  ResearchStrategy,
+} from "../../baml_client/types.js";
 import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
 import {
   canTransitionTo,
@@ -56,14 +59,16 @@ export interface SessionManagerContract {
 
   /**
    * Update session research strategy during planning phase
+   * Strategy is validated through ResearchSession schema during construction
    */
   updateSessionStrategy: (
     sessionId: SessionId,
-    strategy: unknown
+    strategy: ResearchStrategy
   ) => Effect.Effect<ResearchSession, SessionNotFoundError>;
 
   /**
    * Add agent finding to session's findings array
+   * Finding is validated through ResearchSession schema during construction
    */
   addAgentFinding: (
     sessionId: SessionId,
@@ -72,6 +77,7 @@ export interface SessionManagerContract {
 
   /**
    * Complete session with final results and agent findings
+   * Findings are validated through ResearchSession schema during construction
    */
   completeSession: (
     sessionId: SessionId,
@@ -322,7 +328,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
          */
         updateSessionStrategy: (
           sessionId: SessionId,
-          strategy: unknown
+          strategy: ResearchStrategy
         ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
           Effect.gen(function* () {
             // Get current sessions

@@ -251,7 +251,7 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
                 limitations: identifyLimitations(findings),
               });
 
-              // Complete session
+              // Complete session (ResearchSession schema validates findings automatically)
               const completedSession = yield* sessionManager.completeSession(
                 sessionId,
                 synthesizedResult,
