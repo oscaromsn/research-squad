@@ -90,29 +90,27 @@ export {
   WebSearchInput as WebSearchInputSchema,
 } from "../../domain/models/tool-inputs.js";
 // ============================================================================
-// VALIDATION RESULT SCHEMAS - from validation/schemas/validation-result-schemas
+// VALIDATION RESULT SCHEMAS - from domain/models/validation-results (@effect/schema)
 // ============================================================================
-export type {
-  CrossValidationResult,
-  HarAnalysis,
-  StringStats,
-  ToolAnalysis,
-  ValidationError,
-  ValidationResult,
-  ValidationSummary,
-} from "../../validation/schemas/validation-result-schemas.js";
 export {
-  CrossValidationResultSchema,
+  type CrossValidationResult,
+  CrossValidationResult as CrossValidationResultSchema,
   createErrorResult,
   createSuccessResult,
   createValidationResult,
-  HarAnalysisSchema,
-  StringStatsSchema,
-  ToolAnalysisSchema,
-  ValidationErrorSchema,
-  ValidationResultSchema,
-  ValidationSummarySchema,
-} from "../../validation/schemas/validation-result-schemas.js";
+  type HarAnalysis,
+  HarAnalysis as HarAnalysisSchema,
+  type StringStats,
+  StringStats as StringStatsSchema,
+  type ToolAnalysis,
+  ToolAnalysis as ToolAnalysisSchema,
+  type ValidationError,
+  ValidationError as ValidationErrorSchema,
+  type ValidationResult,
+  ValidationResult as ValidationResultSchema,
+  type ValidationSummary,
+  ValidationSummary as ValidationSummarySchema,
+} from "../../domain/models/validation-results.js";
 
 // ============================================================================
 // VALIDATION UTILITIES - from ./validation
