@@ -217,6 +217,9 @@ export const isDefect = (error: unknown): error is BamlParseError => {
 
 /**
  * Helper to extract error message for logging
+ *
+ * Uses instanceof checks for type safety. While Match.value would be more elegant,
+ * it causes deep type instantiation errors with our error class hierarchy.
  */
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof BamlExecutionError) {

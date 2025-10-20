@@ -1,4 +1,5 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+import { ToolValidationError } from "../errors.js";
 
 // ============================================================================
 // URL VALIDATION
@@ -312,42 +313,90 @@ export type ToolInputType =
  * Validate tool input based on tool name
  *
  * Parses JSON string input and validates against the appropriate schema for the tool.
- * Throws if validation fails with detailed error information.
+ * Returns an Effect that either succeeds with the validated input or fails with a ToolValidationError.
  *
  * @param toolName - The name of the tool
  * @param input - The JSON-stringified tool input
- * @returns Decoded and validated tool input
- * @throws {ParseError} If the input fails validation
+ * @returns Effect that resolves to decoded and validated tool input
  */
 export const validateToolInput = (
   toolName: ToolName,
   input: string
-): ToolInputType => {
-  const parsed = JSON.parse(input);
+): Effect.Effect<ToolInputType, ToolValidationError> =>
+  Effect.gen(function* () {
+    // Parse JSON with proper error handling
+    const parsed = yield* Effect.try({
+      try: () => JSON.parse(input),
+      catch: (error) =>
+        new ToolValidationError({
+          toolName,
+          input,
+          issues: [
+            `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
+          ],
+        }),
+    });
 
-  switch (toolName) {
-    case "run_blocking_subagent":
-      return Schema.decodeUnknownSync(RunBlockingSubagentInput)(parsed);
-    case "web_search":
-      return Schema.decodeUnknownSync(WebSearchInput)(parsed);
-    case "web_fetch":
-      return Schema.decodeUnknownSync(WebFetchInput)(parsed);
-    case "google_drive_search":
-      return Schema.decodeUnknownSync(GoogleDriveSearchInput)(parsed);
-    case "gmail_search":
-      return Schema.decodeUnknownSync(GmailSearchInput)(parsed);
-    case "gcal_search":
-      return Schema.decodeUnknownSync(GcalSearchInput)(parsed);
-    case "slack_search":
-      return Schema.decodeUnknownSync(SlackSearchInput)(parsed);
-    case "launch_extended_search_task":
-      return Schema.decodeUnknownSync(LaunchExtendedSearchTaskInput)(parsed);
-    case "complete_task":
-      return Schema.decodeUnknownSync(CompleteTaskInput)(parsed);
-    default:
-      throw new Error(`Unknown tool name: ${toolName}`);
-  }
-};
+    // Helper to map parse errors to validation errors
+    const mapToValidationError = (parseError: unknown) =>
+      new ToolValidationError({
+        toolName,
+        input: parsed,
+        issues:
+          parseError &&
+          typeof parseError === "object" &&
+          "message" in parseError &&
+          typeof parseError.message === "string"
+            ? [parseError.message]
+            : ["Schema validation failed"],
+      });
+
+    // Decode using the appropriate schema with proper type narrowing
+    // We handle each case explicitly to maintain type safety
+    switch (toolName) {
+      case "run_blocking_subagent":
+        return yield* Schema.decodeUnknown(RunBlockingSubagentInput)(
+          parsed
+        ).pipe(Effect.mapError(mapToValidationError));
+      case "web_search":
+        return yield* Schema.decodeUnknown(WebSearchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "web_fetch":
+        return yield* Schema.decodeUnknown(WebFetchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "google_drive_search":
+        return yield* Schema.decodeUnknown(GoogleDriveSearchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "gmail_search":
+        return yield* Schema.decodeUnknown(GmailSearchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "gcal_search":
+        return yield* Schema.decodeUnknown(GcalSearchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "slack_search":
+        return yield* Schema.decodeUnknown(SlackSearchInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      case "launch_extended_search_task":
+        return yield* Schema.decodeUnknown(LaunchExtendedSearchTaskInput)(
+          parsed
+        ).pipe(Effect.mapError(mapToValidationError));
+      case "complete_task":
+        return yield* Schema.decodeUnknown(CompleteTaskInput)(parsed).pipe(
+          Effect.mapError(mapToValidationError)
+        );
+      default:
+        // Exhaustiveness check - this should never be reached
+        return yield* Effect.die(
+          new Error(`Unknown tool name: ${toolName satisfies never}`)
+        );
+    }
+  });
 
 /**
  * Create a standardized subagent prompt
