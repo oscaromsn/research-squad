@@ -10,7 +10,7 @@
 
 import { Chunk, DateTime, Effect, HashMap, Layer, Ref } from "effect";
 import type {
-  AgentFinding as BamlAgentFinding,
+  AgentFinding,
   ResearchDecision,
   ResearchQualityMetrics,
   ResearchStrategy,
@@ -283,7 +283,7 @@ export const BamlClientServiceTest = (
           task: SubagentTask,
           _availableTools: ReadonlyArray<string>,
           _currentDate: string
-        ): Effect.Effect<BamlAgentFinding, BamlExecutionError> =>
+        ): Effect.Effect<AgentFinding, BamlExecutionError> =>
           Effect.gen(function* () {
             if (config.simulateSlowResponses) {
               yield* Effect.sleep(`${config.responseDelayMs} millis`);
@@ -332,7 +332,7 @@ export const BamlClientServiceTest = (
           }),
 
         synthesizeFindings: (
-          findings: ReadonlyArray<BamlAgentFinding>,
+          findings: ReadonlyArray<AgentFinding>,
           _strategy: ResearchStrategy,
           originalQuery: string,
           _currentDate: string
@@ -377,7 +377,7 @@ Comprehensive research completed successfully for the query: "${originalQuery}"
 
         evaluateResearchQuality: (
           _query: string,
-          _findings: ReadonlyArray<BamlAgentFinding>,
+          _findings: ReadonlyArray<AgentFinding>,
           _strategy: ResearchStrategy
         ): Effect.Effect<ResearchQualityMetrics, BamlExecutionError> =>
           Effect.succeed({
@@ -476,7 +476,10 @@ export const SessionManagerServiceTest = Layer.effect(
           return updated;
         }),
 
-      updateSessionStrategy: (sessionId: SessionId, strategy: unknown) =>
+      updateSessionStrategy: (
+        sessionId: SessionId,
+        strategy: ResearchStrategy
+      ) =>
         Effect.gen(function* () {
           const sessions = yield* Ref.get(activeSessions);
           const maybeSession = HashMap.get(sessions, sessionId);
@@ -501,13 +504,13 @@ export const SessionManagerServiceTest = Layer.effect(
           return updated;
         }),
 
-      addAgentFinding: (_sessionId: SessionId, _finding: BamlAgentFinding) =>
+      addAgentFinding: (_sessionId: SessionId, _finding: AgentFinding) =>
         Effect.void, // Simplified for tests
 
       completeSession: (
         sessionId: SessionId,
         result: SynthesizedResult,
-        findings?: ReadonlyArray<BamlAgentFinding>
+        findings?: ReadonlyArray<AgentFinding>
       ) =>
         Effect.gen(function* () {
           const sessions = yield* Ref.get(activeSessions);
@@ -885,7 +888,7 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
               limitations: identifyLimitations(findings),
             });
 
-            // Complete session
+            // Complete session (ResearchSession schema validates findings automatically)
             const completedSession = yield* sessionManager.completeSession(
               sessionId,
               synthesizedResult,

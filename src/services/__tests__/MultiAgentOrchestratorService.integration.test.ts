@@ -7,10 +7,6 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Exit, Option } from "effect";
-import type {
-  AgentFinding,
-  ResearchStrategy,
-} from "../../../baml_client/types.js";
 import { OrchestrationError } from "../../domain/errors.js";
 import { MultiAgentOrchestratorService } from "../MultiAgentOrchestratorService.js";
 import { TestAppLayer } from "./TestDoubles.js";
@@ -93,13 +89,12 @@ describe("MultiAgentOrchestrator - Straightforward Research", () => {
 
       // Verify strategy was created
       assert.isDefined(session.strategy);
-      const strategy = session.strategy as ResearchStrategy;
-      assert.strictEqual(strategy.query_type, "straightforward");
-      assert.strictEqual(strategy.subagent_count, 1);
+      assert.strictEqual(session.strategy.query_type, "straightforward");
+      assert.strictEqual(session.strategy.subagent_count, 1);
 
       // Verify agent execution
       assert.strictEqual(session.agentFindings.length, 1);
-      const agent = session.agentFindings[0] as AgentFinding;
+      const agent = session.agentFindings[0];
       assert.isDefined(agent);
 
       assert.isDefined(agent.agent_name);
@@ -144,13 +139,15 @@ describe("MultiAgentOrchestrator - Breadth-First Research", () => {
 
       // Verify strategy executed
       assert.isDefined(session.strategy);
-      const strategy = session.strategy as ResearchStrategy;
-      assert.isTrue(strategy.subagent_count >= 1);
-      assert.isTrue(strategy.subagent_count <= 2); // Respects maxParallelSubagents
+      assert.isTrue(session.strategy.subagent_count >= 1);
+      assert.isTrue(session.strategy.subagent_count <= 2); // Respects maxParallelSubagents
 
       // Verify agents executed
       assert.isTrue(session.agentFindings.length >= 1);
-      assert.strictEqual(session.agentFindings.length, strategy.subagent_count);
+      assert.strictEqual(
+        session.agentFindings.length,
+        session.strategy.subagent_count
+      );
 
       // Verify final report exists
       assert.isDefined(session.synthesizedResult);
@@ -207,10 +204,10 @@ describe("MultiAgentOrchestrator - Error Handling", () => {
 
       // Even if some agents fail, should produce results
       const successfulAgents = session.agentFindings.filter(
-        (a) => (a as AgentFinding).status === "completed"
+        (a) => a.status === "completed"
       );
       const failedAgents = session.agentFindings.filter(
-        (a) => (a as AgentFinding).status === "failed"
+        (a) => a.status === "failed"
       );
 
       // At least some agents should succeed
@@ -316,8 +313,7 @@ describe("MultiAgentOrchestrator - Configuration", () => {
 
       // Strategy should respect the limit
       assert.isDefined(session.strategy);
-      const strategy = session.strategy as ResearchStrategy;
-      assert.isTrue(strategy.subagent_count <= maxAgents);
+      assert.isTrue(session.strategy.subagent_count <= maxAgents);
 
       // Actual agent execution should also respect limit
       assert.isTrue(session.agentFindings.length <= maxAgents);
@@ -391,7 +387,7 @@ describe("MultiAgentOrchestrator - Quality Validation", () => {
 
       // Agent performance validation
       const completedAgents = session.agentFindings.filter(
-        (a) => (a as AgentFinding).status === "completed"
+        (a) => a.status === "completed"
       );
       const successRate = completedAgents.length / session.agentFindings.length;
 
