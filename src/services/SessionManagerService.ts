@@ -1,0 +1,555 @@
+import { Chunk, DateTime, Effect, HashMap, Ref } from "effect";
+import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
+import {
+  type AgentFinding,
+  canTransitionTo,
+  createNewSession,
+  ResearchSession,
+  type SessionId,
+  type SessionStatus,
+  type SynthesizedResult,
+} from "../domain/models/session.js";
+
+/**
+ * SessionManagerService - Concurrent-safe session lifecycle management
+ *
+ * Manages research sessions using Effect's Ref for fiber-safe state mutations.
+ * Provides session creation, tracking, and state machine validation.
+ *
+ * **Key Features:**
+ * - Ref-based state for concurrent safety
+ * - State machine validation for session transitions
+ * - Immutable collections (HashMap, Chunk)
+ * - Typed error channels for all failure modes
+ *
+ * @example
+ * ```ts
+ * Effect.gen(function* () {
+ *   const sessionManager = yield* SessionManagerService;
+ *
+ *   // Create new session
+ *   const session = yield* sessionManager.createSession(
+ *     "What is Effect-TS?",
+ *     "User learning functional programming"
+ *   );
+ *
+ *   // Update session status
+ *   const updated = yield* sessionManager.updateSessionStatus(
+ *     session.sessionId,
+ *     "planning"
+ *   );
+ * });
+ * ```
+ */
+export class SessionManagerService extends Effect.Service<SessionManagerService>()(
+  "app/SessionManagerService",
+  {
+    effect: Effect.gen(function* () {
+      // Initialize concurrent-safe state with Ref
+      const activeSessions = yield* Ref.make(
+        HashMap.empty<SessionId, ResearchSession>()
+      );
+      const sessionHistory = yield* Ref.make(Chunk.empty<ResearchSession>());
+
+      yield* Effect.logInfo("SessionManager initialized with Ref-based state");
+
+      return {
+        /**
+         * Create a new research session
+         *
+         * Generates a unique session ID and initializes a new session
+         * in "initializing" status.
+         *
+         * @param query - Research query from user
+         * @param context - Optional context for the research
+         * @returns Newly created session
+         *
+         * @example
+         * ```ts
+         * const session = yield* sessionManager.createSession(
+         *   "Explain quantum computing",
+         *   "For a technical audience"
+         * );
+         * ```
+         */
+        createSession: (
+          query: string,
+          context = ""
+        ): Effect.Effect<ResearchSession, never> =>
+          Effect.gen(function* () {
+            const session = createNewSession(query, context);
+
+            yield* Ref.update(activeSessions, (sessions) =>
+              HashMap.set(sessions, session.sessionId, session)
+            );
+
+            yield* Effect.logInfo(
+              `Session created: ${session.sessionId} - "${query.slice(0, 50)}..."`
+            );
+
+            return session;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.createSession", {
+              attributes: { query: query.slice(0, 100) },
+            })
+          ),
+
+        /**
+         * Get a session by ID
+         *
+         * Retrieves a session from active sessions. Fails with
+         * SessionNotFoundError if the session doesn't exist.
+         *
+         * @param sessionId - Session identifier
+         * @returns Session if found
+         *
+         * @example
+         * ```ts
+         * const session = yield* sessionManager.getSession(sessionId);
+         * ```
+         */
+        getSession: (
+          sessionId: SessionId
+        ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            const sessions = yield* Ref.get(activeSessions);
+            const session = HashMap.get(sessions, sessionId);
+
+            if (session._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({ sessionId: sessionId as string })
+              );
+            }
+
+            return session.value;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.getSession", {
+              attributes: { sessionId: sessionId as string },
+            })
+          ),
+
+        /**
+         * Update session status with state machine validation
+         *
+         * Validates that the status transition is allowed before updating.
+         * Fails with SessionStateError if transition is invalid.
+         *
+         * @param sessionId - Session to update
+         * @param newStatus - Target status
+         * @returns Updated session
+         *
+         * @example
+         * ```ts
+         * const updated = yield* sessionManager.updateSessionStatus(
+         *   sessionId,
+         *   "executing"
+         * );
+         * ```
+         */
+        updateSessionStatus: (
+          sessionId: SessionId,
+          newStatus: SessionStatus
+        ): Effect.Effect<
+          ResearchSession,
+          SessionNotFoundError | SessionStateError
+        > =>
+          Effect.gen(function* () {
+            // Get current sessions
+            const sessions = yield* Ref.get(activeSessions);
+            const maybeSession = HashMap.get(sessions, sessionId);
+
+            // Check if session exists
+            if (maybeSession._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({
+                  sessionId: sessionId as string,
+                })
+              );
+            }
+
+            const session = maybeSession.value;
+
+            // Validate state transition
+            if (!canTransitionTo(session.status, newStatus)) {
+              return yield* Effect.fail(
+                new SessionStateError({
+                  sessionId: sessionId as string,
+                  currentState: session.status,
+                  attemptedTransition: newStatus,
+                })
+              );
+            }
+
+            // Create updated session
+            const updated = new ResearchSession({
+              ...session,
+              status: newStatus,
+              updatedAt: DateTime.unsafeNow(),
+            });
+
+            // Update the ref atomically
+            yield* Ref.update(activeSessions, (sessions) =>
+              HashMap.set(sessions, sessionId, updated)
+            );
+
+            yield* Effect.logDebug(
+              `Session ${sessionId as string} status: ${updated.status}`
+            );
+
+            return updated;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.updateSessionStatus", {
+              attributes: {
+                sessionId: sessionId as string,
+                newStatus,
+              },
+            })
+          ),
+
+        /**
+         * Update session research strategy
+         *
+         * Updates the strategy field during the planning phase.
+         *
+         * @param sessionId - Session to update
+         * @param strategy - Research strategy from BAML planner
+         * @returns Updated session
+         */
+        updateSessionStrategy: (
+          sessionId: SessionId,
+          strategy: unknown
+        ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            // Get current sessions
+            const sessions = yield* Ref.get(activeSessions);
+            const maybeSession = HashMap.get(sessions, sessionId);
+
+            // Check if session exists
+            if (maybeSession._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({
+                  sessionId: sessionId as string,
+                })
+              );
+            }
+
+            const session = maybeSession.value;
+
+            // Create updated session
+            const updated = new ResearchSession({
+              ...session,
+              strategy,
+              updatedAt: DateTime.unsafeNow(),
+            });
+
+            // Update the ref atomically
+            yield* Ref.update(activeSessions, (sessions) =>
+              HashMap.set(sessions, sessionId, updated)
+            );
+
+            return updated;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.updateSessionStrategy", {
+              attributes: { sessionId: sessionId as string },
+            })
+          ),
+
+        /**
+         * Add agent finding to session
+         *
+         * Appends a finding from a subagent to the session's findings array.
+         * This is called each time a subagent completes its research task.
+         *
+         * @param sessionId - Session to update
+         * @param finding - Agent finding to add
+         *
+         * @example
+         * ```ts
+         * yield* sessionManager.addAgentFinding(sessionId, {
+         *   agentName: "Research Agent 1",
+         *   findings: "Found comprehensive information...",
+         *   timestamp: DateTime.unsafeNow(),
+         *   sources: ["https://example.com"],
+         *   confidence: 0.85
+         * });
+         * ```
+         */
+        addAgentFinding: (
+          sessionId: SessionId,
+          finding: AgentFinding
+        ): Effect.Effect<void, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            yield* Ref.update(activeSessions, (sessions) => {
+              const maybeSession = HashMap.get(sessions, sessionId);
+
+              if (maybeSession._tag === "None") {
+                // We can't fail inside update, so we'll handle this after
+                return sessions;
+              }
+
+              const session = maybeSession.value;
+              const updated = new ResearchSession({
+                ...session,
+                agentFindings: [...session.agentFindings, finding],
+                updatedAt: DateTime.unsafeNow(),
+              });
+
+              return HashMap.set(sessions, sessionId, updated);
+            });
+
+            // Verify the session exists
+            const sessions = yield* Ref.get(activeSessions);
+            const maybeSession = HashMap.get(sessions, sessionId);
+
+            if (maybeSession._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({ sessionId: sessionId as string })
+              );
+            }
+
+            yield* Effect.logDebug(
+              `Added finding from ${finding.agentName} to session ${sessionId as string}`
+            );
+          }).pipe(
+            Effect.withSpan("SessionManagerService.addAgentFinding", {
+              attributes: {
+                sessionId: sessionId as string,
+                agentName: finding.agentName,
+              },
+            })
+          ),
+
+        /**
+         * Complete a research session
+         *
+         * Marks the session as completed with final synthesized results.
+         * Moves the session from active to history.
+         *
+         * @param sessionId - Session to complete
+         * @param result - Final synthesized result from all agents
+         * @returns Completed session
+         */
+        completeSession: (
+          sessionId: SessionId,
+          result: SynthesizedResult
+        ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            // Get the session
+            const sessions = yield* Ref.get(activeSessions);
+            const maybeSession = HashMap.get(sessions, sessionId);
+
+            // Check if session exists
+            if (maybeSession._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({
+                  sessionId: sessionId as string,
+                })
+              );
+            }
+
+            const session = maybeSession.value;
+            const now = DateTime.unsafeNow();
+
+            // Calculate total duration
+            const totalDuration =
+              now.epochMillis - session.createdAt.epochMillis;
+
+            // Create completed session
+            const completed = new ResearchSession({
+              ...session,
+              status: "completed",
+              synthesizedResult: result,
+              totalDuration,
+              updatedAt: now,
+            });
+
+            // Remove from active sessions
+            yield* Ref.update(activeSessions, (sessions) =>
+              HashMap.remove(sessions, sessionId)
+            );
+
+            // Add to history
+            yield* Ref.update(sessionHistory, (history) =>
+              Chunk.append(history, completed)
+            );
+
+            yield* Effect.logInfo(
+              `Session completed: ${sessionId as string} - Duration: ${Math.round(totalDuration / 1000)}s`
+            );
+
+            return completed;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.completeSession", {
+              attributes: { sessionId: sessionId as string },
+            })
+          ),
+
+        /**
+         * Fail a research session
+         *
+         * Marks the session as failed with an error message.
+         * Moves the session from active to history.
+         *
+         * @param sessionId - Session that failed
+         * @param errorMessage - Error description
+         * @returns Failed session
+         */
+        failSession: (
+          sessionId: SessionId,
+          errorMessage: string
+        ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            // Get the session
+            const sessions = yield* Ref.get(activeSessions);
+            const maybeSession = HashMap.get(sessions, sessionId);
+
+            // Check if session exists
+            if (maybeSession._tag === "None") {
+              return yield* Effect.fail(
+                new SessionNotFoundError({
+                  sessionId: sessionId as string,
+                })
+              );
+            }
+
+            const session = maybeSession.value;
+            const now = DateTime.unsafeNow();
+
+            // Calculate total duration
+            const totalDuration =
+              now.epochMillis - session.createdAt.epochMillis;
+
+            // Create failed session
+            const failed = new ResearchSession({
+              ...session,
+              status: "failed",
+              errorMessage,
+              totalDuration,
+              updatedAt: now,
+            });
+
+            // Remove from active sessions
+            yield* Ref.update(activeSessions, (sessions) =>
+              HashMap.remove(sessions, sessionId)
+            );
+
+            // Add to history
+            yield* Ref.update(sessionHistory, (history) =>
+              Chunk.append(history, failed)
+            );
+
+            yield* Effect.logWarning(
+              `Session failed: ${sessionId as string} - ${errorMessage}`
+            );
+
+            return failed;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.failSession", {
+              attributes: {
+                sessionId: sessionId as string,
+                errorMessage: errorMessage.slice(0, 100),
+              },
+            })
+          ),
+
+        /**
+         * Get all active sessions
+         *
+         * Returns all currently active (non-completed) sessions.
+         *
+         * @returns Array of active sessions
+         */
+        getAllSessions: (): Effect.Effect<
+          ReadonlyArray<ResearchSession>,
+          never
+        > =>
+          Effect.gen(function* () {
+            const sessions = yield* Ref.get(activeSessions);
+            return Array.from(HashMap.values(sessions));
+          }).pipe(Effect.withSpan("SessionManagerService.getAllSessions")),
+
+        /**
+         * Get session history
+         *
+         * Returns completed and failed sessions from history.
+         * Optionally limit to the N most recent sessions.
+         *
+         * @param limit - Optional limit on number of sessions to return
+         * @returns Array of historical sessions
+         *
+         * @example
+         * ```ts
+         * // Get last 10 sessions
+         * const recent = yield* sessionManager.getSessionHistory(10);
+         * ```
+         */
+        getSessionHistory: (
+          limit?: number
+        ): Effect.Effect<ReadonlyArray<ResearchSession>, never> =>
+          Effect.gen(function* () {
+            const history = yield* Ref.get(sessionHistory);
+            const historyArray = Chunk.toReadonlyArray(history);
+
+            if (limit !== undefined && limit > 0) {
+              // Return the last N sessions
+              return historyArray.slice(-limit);
+            }
+
+            return historyArray;
+          }).pipe(
+            Effect.withSpan("SessionManagerService.getSessionHistory", {
+              attributes: { limit: limit ?? -1 },
+            })
+          ),
+
+        /**
+         * Get session statistics
+         *
+         * Returns aggregate statistics about active and historical sessions.
+         *
+         * @returns Statistics object
+         */
+        getSessionStats: (): Effect.Effect<
+          {
+            readonly activeSessions: number;
+            readonly completedSessions: number;
+            readonly failedSessions: number;
+            readonly totalSessions: number;
+            readonly averageDuration: number;
+          },
+          never
+        > =>
+          Effect.gen(function* () {
+            const active = yield* Ref.get(activeSessions);
+            const history = yield* Ref.get(sessionHistory);
+
+            const historyArray = Chunk.toReadonlyArray(history);
+            const completedSessions = historyArray.filter(
+              (s) => s.status === "completed"
+            );
+            const failedSessions = historyArray.filter(
+              (s) => s.status === "failed"
+            );
+
+            // Calculate average duration for completed sessions
+            const totalDuration = completedSessions.reduce(
+              (sum, s) => sum + (s.totalDuration ?? 0),
+              0
+            );
+            const averageDuration =
+              completedSessions.length > 0
+                ? totalDuration / completedSessions.length / 1000 // Convert to seconds
+                : 0;
+
+            return {
+              activeSessions: HashMap.size(active),
+              completedSessions: completedSessions.length,
+              failedSessions: failedSessions.length,
+              totalSessions: HashMap.size(active) + historyArray.length,
+              averageDuration,
+            };
+          }).pipe(Effect.withSpan("SessionManagerService.getSessionStats")),
+      };
+    }),
+  }
+) {}
