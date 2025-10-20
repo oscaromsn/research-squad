@@ -1,7 +1,7 @@
 import { Chunk, DateTime, Effect, HashMap, Ref } from "effect";
+import type { AgentFinding } from "../../baml_client/types.js";
 import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
 import {
-  type AgentFinding,
   canTransitionTo,
   createNewSession,
   ResearchSession,
@@ -9,6 +9,110 @@ import {
   type SessionStatus,
   type SynthesizedResult,
 } from "../domain/models/session.js";
+
+/**
+ * SessionManagerContract - Explicit service interface
+ *
+ * Defines the complete public API for SessionManagerService.
+ * Both production and test implementations must satisfy this contract.
+ *
+ * **Why This Exists:**
+ * - Enforces type-safe test doubles (prevents interface drift)
+ * - Serves as living documentation of the service API
+ * - Enables compile-time verification of test/prod parity
+ * - Follows Interface Segregation Principle (SOLID)
+ *
+ * @example
+ * ```ts
+ * const testDouble: SessionManagerContract = {
+ *   createSession: (query, context) => Effect.succeed(mockSession),
+ *   // ... must implement all methods
+ * };
+ * ```
+ */
+export interface SessionManagerContract {
+  /**
+   * Create a new research session with unique ID
+   */
+  createSession: (
+    query: string,
+    context?: string
+  ) => Effect.Effect<ResearchSession, never>;
+
+  /**
+   * Retrieve session by ID
+   */
+  getSession: (
+    sessionId: SessionId
+  ) => Effect.Effect<ResearchSession, SessionNotFoundError>;
+
+  /**
+   * Update session status with state machine validation
+   */
+  updateSessionStatus: (
+    sessionId: SessionId,
+    newStatus: SessionStatus
+  ) => Effect.Effect<ResearchSession, SessionNotFoundError | SessionStateError>;
+
+  /**
+   * Update session research strategy during planning phase
+   */
+  updateSessionStrategy: (
+    sessionId: SessionId,
+    strategy: unknown
+  ) => Effect.Effect<ResearchSession, SessionNotFoundError>;
+
+  /**
+   * Add agent finding to session's findings array
+   */
+  addAgentFinding: (
+    sessionId: SessionId,
+    finding: AgentFinding
+  ) => Effect.Effect<void, SessionNotFoundError>;
+
+  /**
+   * Complete session with final results and agent findings
+   */
+  completeSession: (
+    sessionId: SessionId,
+    result: SynthesizedResult,
+    findings?: ReadonlyArray<AgentFinding>
+  ) => Effect.Effect<ResearchSession, SessionNotFoundError>;
+
+  /**
+   * Mark session as failed with error message
+   */
+  failSession: (
+    sessionId: SessionId,
+    errorMessage: string
+  ) => Effect.Effect<ResearchSession, SessionNotFoundError>;
+
+  /**
+   * Get all active (non-completed) sessions
+   */
+  getAllSessions: () => Effect.Effect<ReadonlyArray<ResearchSession>, never>;
+
+  /**
+   * Get completed/failed sessions from history
+   */
+  getSessionHistory: (
+    limit?: number
+  ) => Effect.Effect<ReadonlyArray<ResearchSession>, never>;
+
+  /**
+   * Get aggregate statistics about sessions
+   */
+  getSessionStats: () => Effect.Effect<
+    {
+      readonly activeSessions: number;
+      readonly completedSessions: number;
+      readonly failedSessions: number;
+      readonly totalSessions: number;
+      readonly averageDuration: number;
+    },
+    never
+  >;
+}
 
 /**
  * SessionManagerService - Concurrent-safe session lifecycle management
@@ -53,7 +157,8 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
 
       yield* Effect.logInfo("SessionManager initialized with Ref-based state");
 
-      return {
+      // Type assertion: Ensures production implementation matches contract
+      const service: SessionManagerContract = {
         /**
          * Create a new research session
          *
@@ -308,13 +413,13 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             }
 
             yield* Effect.logDebug(
-              `Added finding from ${finding.agentName} to session ${sessionId as string}`
+              `Added finding from ${finding.agent_name} to session ${sessionId as string}`
             );
           }).pipe(
             Effect.withSpan("SessionManagerService.addAgentFinding", {
               attributes: {
                 sessionId: sessionId as string,
-                agentName: finding.agentName,
+                agentName: finding.agent_name,
               },
             })
           ),
@@ -327,11 +432,13 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
          *
          * @param sessionId - Session to complete
          * @param result - Final synthesized result from all agents
+         * @param findings - Optional array of BAML AgentFinding objects
          * @returns Completed session
          */
         completeSession: (
           sessionId: SessionId,
-          result: SynthesizedResult
+          result: SynthesizedResult,
+          findings?: ReadonlyArray<AgentFinding>
         ): Effect.Effect<ResearchSession, SessionNotFoundError> =>
           Effect.gen(function* () {
             // Get the session
@@ -359,6 +466,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               ...session,
               status: "completed",
               synthesizedResult: result,
+              agentFindings: findings ?? session.agentFindings,
               totalDuration,
               updatedAt: now,
             });
@@ -550,6 +658,8 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             };
           }).pipe(Effect.withSpan("SessionManagerService.getSessionStats")),
       };
+
+      return service;
     }),
   }
 ) {}
