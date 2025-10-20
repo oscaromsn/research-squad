@@ -61,7 +61,7 @@ export class BamlParseError extends Data.TaggedError("BamlParseError")<{
  * be executed as designed.
  */
 export class OrchestrationError extends Data.TaggedError("OrchestrationError")<{
-  readonly phase: "planning" | "execution" | "synthesis";
+  readonly phase: "validation" | "planning" | "execution" | "synthesis";
   readonly reason: string;
   readonly context?: Record<string, unknown>;
 }> {}
