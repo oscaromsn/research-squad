@@ -11,6 +11,7 @@ import {
   SessionNotFoundError,
 } from "../domain/errors.js";
 import type { ResearchSession, SessionId } from "../domain/models/session.js";
+import { SynthesizedResult } from "../domain/models/session.js";
 import { BamlClientService } from "./BamlClientService.js";
 import { SessionManagerService } from "./SessionManagerService.js";
 import { ToolRouterService } from "./ToolRouterService.js";
@@ -25,8 +26,9 @@ export interface OrchestrationOptions {
 
 /**
  * Default orchestration options
+ * @internal - exported for testing purposes
  */
-const DEFAULT_OPTIONS: OrchestrationOptions = {
+export const DEFAULT_OPTIONS: OrchestrationOptions = {
   maxParallelSubagents: 10,
   qualityThreshold: 7.0,
 };
@@ -103,6 +105,17 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
           Effect.gen(function* () {
             const opts = { ...DEFAULT_OPTIONS, ...options };
             const currentDate = new Date().toISOString();
+
+            // Validate query is not empty
+            if (!queryText || queryText.trim().length === 0) {
+              return yield* Effect.fail(
+                new OrchestrationError({
+                  phase: "validation",
+                  reason: "Query text cannot be empty",
+                  context: { queryText, userContext: context },
+                })
+              );
+            }
 
             yield* Effect.logInfo(
               `Starting research session for: "${queryText}"`
@@ -223,7 +236,7 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
               yield* Effect.logInfo("Phase 6: Finalizing research session...");
               const sources = extractSourcesFromFindings(findings);
 
-              const synthesizedResult = {
+              const synthesizedResult = new SynthesizedResult({
                 answer: report,
                 key_findings: Chunk.toReadonlyArray(
                   Chunk.flatMap(Chunk.fromIterable(findings), (f) =>
@@ -234,12 +247,13 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
                 confidence_level: calculateAverageConfidence(findings),
                 methodology_notes: `Multi-agent research using ${cappedStrategy.query_type} approach with ${findings.length} agents`,
                 limitations: identifyLimitations(findings),
-              };
+              });
 
               // Complete session
               const completedSession = yield* sessionManager.completeSession(
                 sessionId,
-                synthesizedResult
+                synthesizedResult,
+                findings
               );
 
               yield* Effect.logInfo(
@@ -291,13 +305,14 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
 /**
  * Handle simple responses that don't need full research
  */
-function handleSimpleResponse(
+/** @internal - exported for testing purposes */
+export function handleSimpleResponse(
   sessionManager: SessionManagerService,
   sessionId: SessionId,
   reasoning: string
 ): Effect.Effect<ResearchSession, SessionNotFoundError> {
   return Effect.gen(function* () {
-    const simpleResult = {
+    const simpleResult = new SynthesizedResult({
       answer: `This query appears to be conversational or very simple in nature: ${reasoning}.\n\nIf you need comprehensive research on this topic, please rephrase your query to be more specific or detailed.`,
       key_findings: [
         "Query identified as conversational or simple",
@@ -307,9 +322,9 @@ function handleSimpleResponse(
       confidence_level: 0.9,
       methodology_notes: "Simple response without full research pipeline",
       limitations: ["Limited to initial assessment without deep research"],
-    };
+    });
 
-    return yield* sessionManager.completeSession(sessionId, simpleResult);
+    return yield* sessionManager.completeSession(sessionId, simpleResult, []);
   });
 }
 
@@ -319,7 +334,8 @@ function handleSimpleResponse(
  * Uses Effect.forEach for structured concurrency - if the fiber is interrupted,
  * all running agents are automatically cleaned up.
  */
-function executeSubagentsParallel(
+/** @internal - exported for testing purposes */
+export function executeSubagentsParallel(
   baml: BamlClientService,
   sessionManager: SessionManagerService,
   sessionId: SessionId,
@@ -434,7 +450,8 @@ function executeSubagentWithRecovery(
 /**
  * Extract unique sources from all agent findings
  */
-function extractSourcesFromFindings(
+/** @internal - exported for testing purposes */
+export function extractSourcesFromFindings(
   findings: ReadonlyArray<AgentFinding>
 ): ReadonlyArray<Source> {
   const sources: Source[] = [];
@@ -511,7 +528,8 @@ function isPrimarySource(url: string): boolean {
 /**
  * Calculate average confidence across all findings
  */
-function calculateAverageConfidence(
+/** @internal - exported for testing purposes */
+export function calculateAverageConfidence(
   findings: ReadonlyArray<AgentFinding>
 ): number {
   const successfulFindings = findings.filter((f) => f.status === "completed");
@@ -543,7 +561,8 @@ function calculateAverageConfidence(
 /**
  * Identify limitations from research process
  */
-function identifyLimitations(
+/** @internal - exported for testing purposes */
+export function identifyLimitations(
   findings: ReadonlyArray<AgentFinding>
 ): ReadonlyArray<string> {
   const limitations: string[] = [];
@@ -577,7 +596,8 @@ function identifyLimitations(
 /**
  * Extract error message from different error types
  */
-function getErrorMessage(
+/** @internal - exported for testing purposes */
+export function getErrorMessage(
   error:
     | BamlExecutionError
     | OrchestrationError
