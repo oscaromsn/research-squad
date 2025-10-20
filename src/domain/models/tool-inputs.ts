@@ -319,6 +319,32 @@ export type ToolInputType =
  * @param input - The JSON-stringified tool input
  * @returns Effect that resolves to decoded and validated tool input
  */
+/**
+ * Helper function to decode tool input using the schema registry
+ *
+ * This helper enables the use of the ToolInputSchemas registry while maintaining
+ * type safety at the function boundary. TypeScript can't automatically narrow union
+ * types from computed property access, so we accept Schema<any, any, never> internally
+ * but return the properly typed ToolInputType.
+ *
+ * Runtime safety is guaranteed by:
+ * 1. The ToolInputSchemas registry maps each ToolName to its correct schema
+ * 2. Comprehensive test coverage validates all tool input schemas
+ * 3. The return type is constrained to ToolInputType (union of all valid inputs)
+ */
+function decodeToolInput(
+  toolName: ToolName,
+  parsed: unknown,
+  mapError: (error: unknown) => ToolValidationError
+): Effect.Effect<ToolInputType, ToolValidationError, never> {
+  const schema = ToolInputSchemas[toolName] as Schema.Schema<
+    ToolInputType,
+    unknown,
+    never
+  >;
+  return Schema.decodeUnknown(schema)(parsed).pipe(Effect.mapError(mapError));
+}
+
 export const validateToolInput = (
   toolName: ToolName,
   input: string
@@ -351,51 +377,9 @@ export const validateToolInput = (
             : ["Schema validation failed"],
       });
 
-    // Decode using the appropriate schema with proper type narrowing
-    // We handle each case explicitly to maintain type safety
-    switch (toolName) {
-      case "run_blocking_subagent":
-        return yield* Schema.decodeUnknown(RunBlockingSubagentInput)(
-          parsed
-        ).pipe(Effect.mapError(mapToValidationError));
-      case "web_search":
-        return yield* Schema.decodeUnknown(WebSearchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "web_fetch":
-        return yield* Schema.decodeUnknown(WebFetchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "google_drive_search":
-        return yield* Schema.decodeUnknown(GoogleDriveSearchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "gmail_search":
-        return yield* Schema.decodeUnknown(GmailSearchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "gcal_search":
-        return yield* Schema.decodeUnknown(GcalSearchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "slack_search":
-        return yield* Schema.decodeUnknown(SlackSearchInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      case "launch_extended_search_task":
-        return yield* Schema.decodeUnknown(LaunchExtendedSearchTaskInput)(
-          parsed
-        ).pipe(Effect.mapError(mapToValidationError));
-      case "complete_task":
-        return yield* Schema.decodeUnknown(CompleteTaskInput)(parsed).pipe(
-          Effect.mapError(mapToValidationError)
-        );
-      default:
-        // Exhaustiveness check - this should never be reached
-        return yield* Effect.die(
-          new Error(`Unknown tool name: ${toolName satisfies never}`)
-        );
-    }
+    // Use the helper to decode with proper type narrowing
+    // This eliminates ~60 lines of repetitive switch cases
+    return yield* decodeToolInput(toolName, parsed, mapToValidationError);
   });
 
 /**
