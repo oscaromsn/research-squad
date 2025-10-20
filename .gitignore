@@ -84,4 +84,3 @@ artifacts/**
 test-artifacts*/**
 repomix-output.xml
 .dev/**
-baml_client/**
