@@ -26,6 +26,7 @@
  */
 
 import { Layer } from "effect";
+import { MetricsService } from "../infrastructure/metrics.js";
 import { BamlClientService } from "../services/BamlClientService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
@@ -65,6 +66,12 @@ const SessionLayer = SessionManagerService.Default;
 const BamlLayer = BamlClientService.Default;
 
 /**
+ * Infrastructure layer - Observability and metrics
+ * Independent cross-cutting concerns for production monitoring
+ */
+const InfrastructureLayer = MetricsService.Default;
+
+/**
  * Orchestration layer - Depends on all other services
  * This is the top-level service that coordinates research
  */
@@ -82,7 +89,8 @@ const OrchestrationLayer = MultiAgentOrchestratorService.Default;
  * 2. ToolRouting (depends on WebServices)
  * 3. Session (no dependencies)
  * 4. BAML (no dependencies)
- * 5. Orchestration (depends on ToolRouting, Session, BAML)
+ * 5. Infrastructure (no dependencies - observability/metrics)
+ * 6. Orchestration (depends on ToolRouting, Session, BAML)
  *
  * This layer should be provided ONCE at the application entry point.
  */
@@ -91,6 +99,7 @@ export const MainLayer = Layer.mergeAll(
   ToolRoutingLayer,
   SessionLayer,
   BamlLayer,
+  InfrastructureLayer,
   OrchestrationLayer
 );
 
@@ -142,4 +151,5 @@ export type AppServices =
   | SessionManagerService
   | ToolRouterService
   | WebSearchService
-  | WebFetchService;
+  | WebFetchService
+  | MetricsService;
