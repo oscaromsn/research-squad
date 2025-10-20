@@ -5,7 +5,7 @@
  * This replaces the zod-based tool-validator.ts with an idiomatic Effect implementation.
  */
 
-import { Effect } from "effect";
+import { Effect, Either } from "effect";
 import {
   type ToolInputType,
   type ToolName,
@@ -88,7 +88,7 @@ export const validateToolInputEffect = (
     // Convert the validation effect result to ValidationResult
     const result = yield* Effect.either(validationEffect);
 
-    if (result._tag === "Left") {
+    if (Either.isLeft(result)) {
       // Validation failed - convert ToolValidationError to ValidationResult
       const error = result.left;
       return createErrorResult(

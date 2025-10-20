@@ -6,7 +6,7 @@
  */
 
 import { FileSystem } from "@effect/platform";
-import { Effect, Schema } from "effect";
+import { Effect, Either, Schema } from "effect";
 
 // ============================================================================
 // TYPES
@@ -110,7 +110,7 @@ export const parseJsonFile = (
     const fs = yield* FileSystem.FileSystem;
     const fileReadResult = yield* Effect.either(fs.readFileString(filePath));
 
-    if (fileReadResult._tag === "Left") {
+    if (Either.isLeft(fileReadResult)) {
       result.errors.push(
         `File read error: ${fileReadResult.left.message || String(fileReadResult.left)}`
       );
@@ -130,7 +130,7 @@ export const parseJsonFile = (
       })
     );
 
-    if (jsonParseResult._tag === "Left") {
+    if (Either.isLeft(jsonParseResult)) {
       result.errors.push(jsonParseResult.left.message);
       return result;
     }
@@ -142,7 +142,7 @@ export const parseJsonFile = (
       Schema.decodeUnknown(ResearchSessionSchema)(rawData)
     );
 
-    if (schemaValidationResult._tag === "Left") {
+    if (Either.isLeft(schemaValidationResult)) {
       const error = schemaValidationResult.left;
       result.errors.push(
         `Schema validation failed: ${error.message || "Validation error"}`
@@ -171,7 +171,7 @@ export const parseJsonFile = (
             })
           );
 
-          if (toolInputResult._tag === "Left") {
+          if (Either.isLeft(toolInputResult)) {
             result.errors.push(
               `Failed to parse tool_input for ${toolCall.tool_name} in agent "${agent.name}", snippet "${snippet.title}": ${toolInputResult.left.message}`
             );

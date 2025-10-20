@@ -6,7 +6,7 @@
  */
 
 import { FileSystem } from "@effect/platform";
-import { Effect } from "effect";
+import { Effect, Either } from "effect";
 import type { Entry, Har } from "har-format";
 
 // ============================================================================
@@ -327,7 +327,7 @@ export const parseHarFile = (
     const fs = yield* FileSystem.FileSystem;
     const fileReadResult = yield* Effect.either(fs.readFileString(filePath));
 
-    if (fileReadResult._tag === "Left") {
+    if (Either.isLeft(fileReadResult)) {
       result.errors.push(
         `File read error: ${fileReadResult.left.message || String(fileReadResult.left)}`
       );
@@ -347,7 +347,7 @@ export const parseHarFile = (
       })
     );
 
-    if (jsonParseResult._tag === "Left") {
+    if (Either.isLeft(jsonParseResult)) {
       result.errors.push(jsonParseResult.left.message);
       return result;
     }
@@ -406,7 +406,7 @@ export const parseHarFile = (
         })
       );
 
-      if (entryResult._tag === "Left") {
+      if (Either.isLeft(entryResult)) {
         result.warnings.push(entryResult.left.message);
       }
     }
