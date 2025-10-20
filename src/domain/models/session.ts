@@ -235,10 +235,10 @@ export class ResearchSession extends Schema.Class<ResearchSession>(
    */
   strategy: Schema.optional(Schema.Unknown),
 
-  // Execution results
-  agentFindings: Schema.Array(AgentFinding).pipe(
+  // Execution results (BAML-typed AgentFinding objects)
+  agentFindings: Schema.Array(Schema.Unknown).pipe(
     Schema.annotations({
-      description: "Findings from all subagents",
+      description: "Findings from all subagents (BAML AgentFinding type)",
     })
   ),
   synthesizedResult: Schema.optional(SynthesizedResult),
