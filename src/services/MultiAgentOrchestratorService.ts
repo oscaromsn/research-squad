@@ -62,7 +62,9 @@ export const DEFAULT_OPTIONS: OrchestrationOptions = {
  *     { maxParallelSubagents: 5 }
  *   );
  *
- *   console.log(session.synthesizedResult?.answer);
+ *   yield* Effect.logInfo("Research complete", {
+ *     answer: session.synthesizedResult?.answer
+ *   });
  * });
  * ```
  */

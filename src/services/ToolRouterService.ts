@@ -41,7 +41,7 @@ export interface ToolMetadata {
  *
  *   // Get available tools
  *   const tools = yield* toolRouter.getAvailableTools();
- *   console.log(`Available tools: ${tools.join(", ")}`);
+ *   yield* Effect.logInfo("Available tools", { tools });
  *
  *   // Route a tool call
  *   const results = yield* toolRouter.routeToolCall(

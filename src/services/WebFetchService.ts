@@ -30,7 +30,7 @@ export interface WebFetchResult {
  *   const result = yield* webFetch.fetch(
  *     new WebFetchInput({ url: "https://effect.website" })
  *   );
- *   console.log(`Fetched ${result.wordCount} words`);
+ *   yield* Effect.logInfo("Fetched content", { wordCount: result.wordCount });
  * });
  * ```
  */
