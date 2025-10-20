@@ -1,4 +1,4 @@
-import { Effect, ParseResult, Schedule, Schema } from "effect";
+import { Effect, ParseResult, Schema } from "effect";
 import { b } from "../../baml_client/index.js";
 import type {
   AgentFinding,
@@ -8,6 +8,7 @@ import type {
   SubagentTask,
 } from "../../baml_client/types.js";
 import { BamlExecutionError, BamlParseError } from "../domain/errors.js";
+import { llmRetry } from "../infrastructure/retry-policies.js";
 
 /**
  * BamlClientService - Effect wrapper for BAML LLM function calls
@@ -150,12 +151,8 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 })
               )
             ),
-            // Retry on execution errors with exponential backoff (max 3 times)
-            Effect.retry(
-              Schedule.exponential("1 second").pipe(
-                Schedule.intersect(Schedule.recurs(3))
-              )
-            ),
+            // Retry on execution errors using centralized LLM retry policy
+            Effect.retry(llmRetry),
             Effect.withSpan("BamlClientService.callFunction", {
               attributes: {
                 functionName: bamlFn.name || "unknown",
@@ -210,11 +207,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("1 second").pipe(
-                  Schedule.intersect(Schedule.recurs(2))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             yield* Effect.logDebug(
@@ -276,11 +269,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("2 seconds").pipe(
-                  Schedule.intersect(Schedule.recurs(2))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             yield* Effect.logInfo(
@@ -347,11 +336,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("2 seconds").pipe(
-                  Schedule.intersect(Schedule.recurs(2))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             yield* Effect.logInfo(
@@ -413,11 +398,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("3 seconds").pipe(
-                  Schedule.intersect(Schedule.recurs(1))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             yield* Effect.logInfo(
@@ -484,11 +465,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("3 seconds").pipe(
-                  Schedule.intersect(Schedule.recurs(2))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             const wordCount = report.split(/\s+/).length;
@@ -551,11 +528,7 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                   })
                 )
               ),
-              Effect.retry(
-                Schedule.exponential("2 seconds").pipe(
-                  Schedule.intersect(Schedule.recurs(2))
-                )
-              )
+              Effect.retry(llmRetry)
             );
 
             yield* Effect.logInfo(
