@@ -4,16 +4,6 @@
  */
 
 import {
-  type Agent,
-  createSubagentPrompt,
-  type MultiAgentResearchSystem,
-  type ResearchSession,
-  type SystemConfig,
-  type ToolCall,
-  validateToolInput,
-} from "../core/schemas/agent-types";
-
-import {
   addAgent,
   analyzeQuery,
   classifyQuery,
@@ -23,7 +13,19 @@ import {
   generateSubagentTasks,
   validateSourceQuality,
   validateToolUsage,
-} from "../core/schemas/validation";
+} from "../core/schemas/validation.js";
+import type {
+  Agent,
+  MultiAgentResearchSystem,
+  ResearchSession,
+  SystemConfig,
+  ToolCall,
+} from "../domain/models/agent-types.js";
+import {
+  createSubagentPrompt,
+  type ToolName,
+  validateToolInput,
+} from "../domain/models/tool-inputs.js";
 
 // ============================================================================
 // EXAMPLE 1: SIMPLE QUERY PROCESSING
@@ -107,9 +109,9 @@ export function exampleDepthFirstQuery() {
   const examplePrompt = createSubagentPrompt(
     "Analyze depression treatments from the clinical effectiveness perspective",
     "Part of a depth-first multi-perspective investigation examining depression treatments",
-    ["web_search", "web_fetch", "google_drive_search"],
+    ["web_search", "web_fetch", "google_drive_search"] as const,
     12,
-    ["pubmed.ncbi.nlm.nih.gov", "cochranelibrary.com", "nejm.org"]
+    ["pubmed.ncbi.nlm.nih.gov", "cochranelibrary.com", "nejm.org"] as const
   );
 
   console.log("Depth-first Research Plan:", {
@@ -169,7 +171,7 @@ export function exampleCompleteSession(): ResearchSession {
               prompt: createSubagentPrompt(
                 "Research AI diagnostic accuracy improvements in healthcare in 2024",
                 "Focus on clinical studies, FDA approvals, and comparative accuracy data",
-                ["web_search", "web_fetch"],
+                ["web_search", "web_fetch"] as const,
                 10
               ),
               name: "AI_Diagnostics_Researcher",
@@ -188,7 +190,7 @@ export function exampleCompleteSession(): ResearchSession {
       },
     ],
     messages: [],
-    started_at: new Date().toISOString(),
+    started_at: new Date().toISOString() as any, // DateTimeUtc expects special format
     total_sources: 0,
     total_actions: 1,
   };
@@ -205,20 +207,20 @@ export function exampleCompleteSession(): ResearchSession {
 
 export function exampleToolValidation() {
   // Example valid tool calls
-  const examples = [
+  const examples: Array<{ tool_name: ToolName; input: string }> = [
     {
-      tool_name: "web_search" as const,
+      tool_name: "web_search",
       input: JSON.stringify({ query: "AI healthcare 2024" }),
     },
     {
-      tool_name: "run_blocking_subagent" as const,
+      tool_name: "run_blocking_subagent",
       input: JSON.stringify({
         prompt: "Research the semiconductor supply chain crisis of 2024...",
         name: "Semiconductor_Crisis_Researcher",
       }),
     },
     {
-      tool_name: "web_fetch" as const,
+      tool_name: "web_fetch",
       input: JSON.stringify({
         url: "https://www.nejm.org/doi/full/10.1056/NEJMra2302761",
         context: "Looking for AI diagnostic accuracy data",
