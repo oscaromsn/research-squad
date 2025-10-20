@@ -157,6 +157,95 @@ export class ValidationError extends Data.TaggedError("ValidationError")<{
   readonly issues: ReadonlyArray<string>;
 }> {}
 
+/**
+ * ResearchDecisionValidationError - Research decision validation failures
+ *
+ * Occurs when the General Assistant's research decision output
+ * doesn't meet quality or structural requirements.
+ */
+export class ResearchDecisionValidationError extends Data.TaggedError(
+  "ResearchDecisionValidationError"
+)<{
+  readonly field: string;
+  readonly reason: string;
+  readonly value?: unknown;
+}> {}
+
+/**
+ * ResearchStrategyValidationError - Research strategy validation failures
+ *
+ * Occurs when the Research Lead Agent's strategy output violates
+ * business rules or schema constraints.
+ */
+export class ResearchStrategyValidationError extends Data.TaggedError(
+  "ResearchStrategyValidationError"
+)<{
+  readonly field: string;
+  readonly reason: string;
+  readonly value?: unknown;
+  readonly constraints?: Record<string, unknown>;
+}> {}
+
+/**
+ * SubagentTaskValidationError - Subagent task definition validation failures
+ *
+ * Occurs when generated subagent tasks don't meet minimum
+ * quality requirements for execution.
+ */
+export class SubagentTaskValidationError extends Data.TaggedError(
+  "SubagentTaskValidationError"
+)<{
+  readonly taskName: string;
+  readonly field: string;
+  readonly reason: string;
+  readonly value?: unknown;
+}> {}
+
+/**
+ * AgentFindingValidationError - Agent finding validation failures
+ *
+ * Occurs when subagent research output doesn't meet quality
+ * or completeness requirements.
+ */
+export class AgentFindingValidationError extends Data.TaggedError(
+  "AgentFindingValidationError"
+)<{
+  readonly agentName: string;
+  readonly field: string;
+  readonly reason: string;
+  readonly value?: unknown;
+}> {}
+
+/**
+ * SourceValidationError - Source quality validation failures
+ *
+ * Occurs when research sources don't meet quality, authenticity,
+ * or structural requirements.
+ */
+export class SourceValidationError extends Data.TaggedError(
+  "SourceValidationError"
+)<{
+  readonly url: string;
+  readonly field: string;
+  readonly reason: string;
+  readonly value?: unknown;
+}> {}
+
+/**
+ * ReportQualityValidationError - Report quality validation failures
+ *
+ * Occurs when synthesized reports don't meet minimum
+ * length, structure, or content requirements.
+ */
+export class ReportQualityValidationError extends Data.TaggedError(
+  "ReportQualityValidationError"
+)<{
+  readonly field: string;
+  readonly reason: string;
+  readonly actual: number | string;
+  readonly expected: number | string;
+}> {}
+
 // ============================================================================
 // ERROR UNION TYPES FOR COMMON PATTERNS
 // ============================================================================
@@ -177,6 +266,17 @@ export type ToolError = ToolRoutingError | ToolValidationError;
 export type SessionError = SessionNotFoundError | SessionStateError;
 
 /**
+ * Union of all content validation errors for BAML output validation
+ */
+export type ContentValidationError =
+  | ResearchDecisionValidationError
+  | ResearchStrategyValidationError
+  | SubagentTaskValidationError
+  | AgentFindingValidationError
+  | SourceValidationError
+  | ReportQualityValidationError;
+
+/**
  * Union of all orchestration-related errors for multi-agent coordination
  */
 export type ResearchError =
@@ -184,7 +284,8 @@ export type ResearchError =
   | SubagentExecutionError
   | BamlError
   | ToolError
-  | SessionError;
+  | SessionError
+  | ContentValidationError;
 
 // ============================================================================
 // ERROR HELPERS
@@ -248,6 +349,24 @@ export const getErrorMessage = (error: unknown): string => {
   }
   if (error instanceof ValidationError) {
     return `Validation error at ${error.path.join(".")}: ${error.issues.join(", ")}`;
+  }
+  if (error instanceof ResearchDecisionValidationError) {
+    return `Research decision validation failed: ${error.field} - ${error.reason}`;
+  }
+  if (error instanceof ResearchStrategyValidationError) {
+    return `Research strategy validation failed: ${error.field} - ${error.reason}`;
+  }
+  if (error instanceof SubagentTaskValidationError) {
+    return `Task "${error.taskName}" validation failed: ${error.field} - ${error.reason}`;
+  }
+  if (error instanceof AgentFindingValidationError) {
+    return `Agent "${error.agentName}" finding validation failed: ${error.field} - ${error.reason}`;
+  }
+  if (error instanceof SourceValidationError) {
+    return `Source "${error.url}" validation failed: ${error.field} - ${error.reason}`;
+  }
+  if (error instanceof ReportQualityValidationError) {
+    return `Report quality validation failed: ${error.field} - ${error.reason} (expected: ${error.expected}, actual: ${error.actual})`;
   }
   return String(error);
 };
