@@ -26,7 +26,7 @@ export class ValidationResult extends Schema.Class<ValidationResult>(
   isValid: Schema.Boolean,
   toolName: Schema.String,
   toolInput: Schema.Record({ key: Schema.String, value: Schema.Unknown }),
-  errors: Schema.Array(Schema.asSchema(ValidationError)),
+  errors: Schema.Array(ValidationError),
   warnings: Schema.Array(Schema.String),
   metadata: Schema.optional(
     Schema.Struct({
@@ -62,7 +62,7 @@ export class ToolAnalysis extends Schema.Class<ToolAnalysis>("ToolAnalysis")({
   fieldFrequency: Schema.Record({ key: Schema.String, value: Schema.Number }), // field name -> occurrence count
   stringStats: Schema.Record({
     key: Schema.String,
-    value: Schema.asSchema(StringStats),
+    value: StringStats,
   }), // field name -> string statistics
   commonErrors: Schema.Record({ key: Schema.String, value: Schema.Number }), // error message -> occurrence count
   dataTypes: Schema.Record({
@@ -94,9 +94,9 @@ export class ValidationSummary extends Schema.Class<ValidationSummary>(
   overallValidationRate: Schema.Number,
   toolAnalysis: Schema.Record({
     key: Schema.String,
-    value: Schema.asSchema(ToolAnalysis),
+    value: ToolAnalysis,
   }), // tool name -> analysis
-  fileResults: Schema.Array(Schema.asSchema(FileResult)),
+  fileResults: Schema.Array(FileResult),
   executionTime: Schema.Number, // milliseconds
   timestamp: Schema.String,
 }) {}
@@ -146,7 +146,7 @@ export class CrossValidationResult extends Schema.Class<CrossValidationResult>(
   missingInHar: Schema.Number,
   extraInHar: Schema.Number,
   consistencyRate: Schema.Number, // percentage
-  discrepancies: Schema.Array(Schema.asSchema(Discrepancy)),
+  discrepancies: Schema.Array(Discrepancy),
 }) {}
 
 // ============================================================================
