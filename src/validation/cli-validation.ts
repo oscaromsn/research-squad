@@ -1,25 +1,28 @@
 /**
- * CLI Validation Bridge
+ * CLI Validation Functions
  *
- * This module wraps the existing validation logic from validate.ts
- * in Effect-compatible functions for use with @effect/cli.
+ * Effect-based validation functions for use with @effect/cli commands.
+ * Provides validation, analysis, and comparison capabilities for research logs.
  *
- * This is a pragmatic bridge that maintains working validation code
- * while integrating with the unified Effect-based CLI.
+ * All functions use Effect for composable, type-safe execution with
+ * integrated logging, error handling, and FileSystem operations.
  */
 
-import { writeFile } from "node:fs/promises";
+import { FileSystem } from "@effect/platform";
 import chalk from "chalk";
 import { Effect } from "effect";
 import glob from "fast-glob";
+import type { ValidationResult } from "../domain/models/validation-results.js";
 import { analyzeValidationResults } from "./analyzers/stats-analyzer.js";
-import { type HarParseResult, parseHarFiles } from "./parsers/har-parser.js";
-import { type JsonParseResult, parseJsonFiles } from "./parsers/json-parser.js";
-import { consoleReporter } from "./reporters/console-reporter.js";
 import {
-  type ValidationResult,
-  validateToolInputs,
-} from "./validators/tool-validator.js";
+  type HarParseResult,
+  parseHarFiles as parseHarFilesEffect,
+} from "./parsers/har-parser.effect.js";
+import {
+  type JsonParseResult,
+  parseJsonFiles as parseJsonFilesEffect,
+} from "./parsers/json-parser.effect.js";
+import { validateBatchEffect } from "./validators/tool-validator.effect.js";
 
 // ============================================================================
 // TYPES
@@ -52,104 +55,131 @@ interface ComparisonOptions {
 }
 
 // ============================================================================
-// HELPER FUNCTIONS
+// HELPER FUNCTIONS (EFFECT-BASED)
 // ============================================================================
 
-async function discoverFiles(
+/**
+ * Discover JSON and HAR files in the specified directory
+ */
+function discoverFiles(
   logPath: string,
   includeHar: boolean,
   verbose: boolean
-): Promise<{ jsonFiles: string[]; harFiles: string[] }> {
-  if (verbose) {
-    console.log(chalk.cyan("📁 Discovering files..."));
-  }
+): Effect.Effect<{ jsonFiles: string[]; harFiles: string[] }, Error> {
+  return Effect.gen(function* () {
+    if (verbose) {
+      yield* Effect.log(chalk.cyan("📁 Discovering files..."));
+    }
 
-  const jsonFiles = await glob("**/*.json", {
-    cwd: logPath,
-    absolute: true,
-    ignore: ["**/node_modules/**", "**/dist/**"],
+    const jsonFiles = yield* Effect.tryPromise({
+      try: () =>
+        glob("**/*.json", {
+          cwd: logPath,
+          absolute: true,
+          ignore: ["**/node_modules/**", "**/dist/**"],
+        }),
+      catch: (error) =>
+        new Error(
+          `Failed to discover JSON files: ${error instanceof Error ? error.message : String(error)}`
+        ),
+    });
+
+    const harFiles = includeHar
+      ? yield* Effect.tryPromise({
+          try: () =>
+            glob("**/*.har", {
+              cwd: logPath,
+              absolute: true,
+              ignore: ["**/node_modules/**", "**/dist/**"],
+            }),
+          catch: (error) =>
+            new Error(
+              `Failed to discover HAR files: ${error instanceof Error ? error.message : String(error)}`
+            ),
+        })
+      : [];
+
+    if (verbose) {
+      yield* Effect.log(`  Found ${jsonFiles.length} JSON files`);
+      yield* Effect.log(`  Found ${harFiles.length} HAR files`);
+    }
+
+    return { jsonFiles, harFiles };
   });
-
-  const harFiles = includeHar
-    ? await glob("**/*.har", {
-        cwd: logPath,
-        absolute: true,
-        ignore: ["**/node_modules/**", "**/dist/**"],
-      })
-    : [];
-
-  if (verbose) {
-    console.log(`  Found ${jsonFiles.length} JSON files`);
-    console.log(`  Found ${harFiles.length} HAR files`);
-  }
-
-  return { jsonFiles, harFiles };
 }
 
-async function parseLogFiles(
+/**
+ * Parse JSON and HAR log files
+ */
+function parseLogFiles(
   jsonFiles: string[],
   harFiles: string[],
   quiet: boolean
-): Promise<{
-  jsonResults: JsonParseResult[];
-  harResults: HarParseResult[] | undefined;
-}> {
-  if (!quiet) {
-    console.log(chalk.cyan("\n📄 Parsing JSON research session files..."));
-  }
-
-  const jsonResults: JsonParseResult[] = [];
-  let jsonFileIndex = 0;
-  for (const filePath of jsonFiles) {
-    jsonFileIndex++;
+): Effect.Effect<
+  {
+    jsonResults: JsonParseResult[];
+    harResults: HarParseResult[] | undefined;
+  },
+  Error,
+  FileSystem.FileSystem
+> {
+  return Effect.gen(function* () {
     if (!quiet) {
-      consoleReporter.reportProgress(
-        jsonFileIndex,
-        jsonFiles.length,
-        "Parsing JSON files"
+      yield* Effect.log(
+        chalk.cyan("\n📄 Parsing JSON research session files...")
       );
     }
-    const result = await parseJsonFiles([filePath]);
-    jsonResults.push(...result);
-  }
 
-  if (!quiet && jsonResults.length > 0) {
-    console.log(
-      chalk.green(`✓ Successfully parsed ${jsonResults.length} JSON files`)
-    );
-  }
+    // Parse JSON files using Effect-based parser
+    const jsonResults = yield* parseJsonFilesEffect(jsonFiles);
 
-  let harResults: HarParseResult[] | undefined;
-  if (harFiles.length > 0) {
-    if (!quiet) {
-      console.log(chalk.cyan("\n📊 Parsing HAR files..."));
-    }
-    harResults = await parseHarFiles(harFiles);
-    if (!quiet && harResults.length > 0) {
-      console.log(
-        chalk.green(`✓ Successfully parsed ${harResults.length} HAR files`)
+    if (!quiet && jsonResults.length > 0) {
+      yield* Effect.log(
+        chalk.green(`✓ Successfully parsed ${jsonResults.length} JSON files`)
       );
     }
-  }
 
-  return { jsonResults, harResults };
+    // Parse HAR files if present
+    let harResults: HarParseResult[] | undefined;
+    if (harFiles.length > 0) {
+      if (!quiet) {
+        yield* Effect.log(chalk.cyan("\n📊 Parsing HAR files..."));
+      }
+      harResults = yield* parseHarFilesEffect(harFiles);
+      if (!quiet && harResults.length > 0) {
+        yield* Effect.log(
+          chalk.green(`✓ Successfully parsed ${harResults.length} HAR files`)
+        );
+      }
+    }
+
+    return { jsonResults, harResults };
+  });
 }
 
+/**
+ * Validate tool calls extracted from JSON files
+ */
 function validateToolCalls(
   jsonResults: JsonParseResult[],
   quiet: boolean
-): ValidationResult[] {
-  if (!quiet) {
-    console.log(chalk.cyan("\n🔍 Validating tool call schemas..."));
-  }
+): Effect.Effect<ValidationResult[], never> {
+  return Effect.gen(function* () {
+    if (!quiet) {
+      yield* Effect.log(chalk.cyan("\n🔍 Validating tool call schemas..."));
+    }
 
-  const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
-  const validationResults = validateToolInputs(allToolCalls);
+    const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
+    const validationResults = yield* validateBatchEffect(allToolCalls);
 
-  return validationResults;
+    return validationResults;
+  });
 }
 
-async function generateReports(
+/**
+ * Generate validation reports (console and/or JSON)
+ */
+function generateReports(
   format: "console" | "json" | "both",
   stats: ReturnType<typeof analyzeValidationResults>,
   validationResults: ValidationResult[],
@@ -159,31 +189,48 @@ async function generateReports(
     outputDir?: string | undefined;
     quiet: boolean;
   }
-): Promise<void> {
-  if (format === "console" || format === "both") {
-    if (!options.quiet) {
-      console.log(chalk.cyan("\n📊 Validation Results:"));
-      console.log(
-        `  Overall validation rate: ${stats.overallValidationRate.toFixed(2)}%`
-      );
-      console.log(`  Total tool calls validated: ${stats.totalToolCalls}`);
+): Effect.Effect<void, Error, FileSystem.FileSystem> {
+  return Effect.gen(function* () {
+    // Console output
+    if (format === "console" || format === "both") {
+      if (!options.quiet) {
+        yield* Effect.log(chalk.cyan("\n📊 Validation Results:"));
+        yield* Effect.log(
+          `  Overall validation rate: ${stats.overallValidationRate.toFixed(2)}%`
+        );
+        yield* Effect.log(
+          `  Total tool calls validated: ${stats.totalToolCalls}`
+        );
+      }
     }
-  }
 
-  if ((format === "json" || format === "both") && options.outputReport) {
-    const report = {
-      statistics: stats,
-      validationResults,
-      timestamp: new Date().toISOString(),
-    };
+    // JSON file output
+    if ((format === "json" || format === "both") && options.outputReport) {
+      const report = {
+        statistics: stats,
+        validationResults,
+        timestamp: new Date().toISOString(),
+      };
 
-    await writeFile(options.outputReport, JSON.stringify(report, null, 2));
-    if (!options.quiet) {
-      console.log(
-        chalk.green(`\n✅ JSON report saved to: ${options.outputReport}`)
-      );
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs
+        .writeFileString(options.outputReport, JSON.stringify(report, null, 2))
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new Error(
+                `Failed to write report: ${error.message || String(error)}`
+              )
+          )
+        );
+
+      if (!options.quiet) {
+        yield* Effect.log(
+          chalk.green(`\n✅ JSON report saved to: ${options.outputReport}`)
+        );
+      }
     }
-  }
+  });
 }
 
 // ============================================================================
@@ -200,79 +247,76 @@ async function generateReports(
  */
 export const runValidation = (
   options: ValidationOptions
-): Effect.Effect<boolean, Error> =>
+): Effect.Effect<boolean, Error, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const startTime = Date.now();
 
-    try {
-      if (!options.quiet) {
-        console.log(chalk.bold.blue("🔍 Research Squad Validation Suite"));
-        console.log(
-          chalk.gray("Validating tool call schemas against research logs...\n")
-        );
-      }
-
-      // Discover files
-      const { jsonFiles, harFiles } = yield* Effect.promise(() =>
-        discoverFiles(options.logPath, options.includeHar, options.verbose)
+    if (!options.quiet) {
+      yield* Effect.log(chalk.bold.blue("🔍 Research Squad Validation Suite"));
+      yield* Effect.log(
+        chalk.gray("Validating tool call schemas against research logs...\n")
       );
+    }
 
-      if (jsonFiles.length === 0) {
-        console.log(
-          chalk.yellow("⚠️  No JSON files found in the specified path")
-        );
-        return false;
-      }
+    // Discover files
+    const { jsonFiles, harFiles } = yield* discoverFiles(
+      options.logPath,
+      options.includeHar,
+      options.verbose
+    );
 
-      // Parse files
-      const { jsonResults } = yield* Effect.promise(() =>
-        parseLogFiles(jsonFiles, harFiles, options.quiet)
+    if (jsonFiles.length === 0) {
+      yield* Effect.log(
+        chalk.yellow("⚠️  No JSON files found in the specified path")
       );
+      return false;
+    }
 
-      // Extract and validate tool calls
-      const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
+    // Parse files
+    const { jsonResults } = yield* parseLogFiles(
+      jsonFiles,
+      harFiles,
+      options.quiet
+    );
 
-      if (allToolCalls.length === 0) {
-        console.log(chalk.yellow("⚠️  No tool calls found in JSON files"));
-        return false;
-      }
+    // Extract and validate tool calls
+    const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
 
-      const validationResults = validateToolCalls(jsonResults, options.quiet);
+    if (allToolCalls.length === 0) {
+      yield* Effect.log(chalk.yellow("⚠️  No tool calls found in JSON files"));
+      return false;
+    }
 
-      // Analyze results
-      const executionTime = Date.now() - startTime;
-      const stats = analyzeValidationResults(validationResults, executionTime);
+    const validationResults = yield* validateToolCalls(
+      jsonResults,
+      options.quiet
+    );
 
-      // Generate reports
-      yield* Effect.promise(() =>
-        generateReports(options.format, stats, validationResults, {
-          samples: options.samples,
-          outputReport: options.outputReport,
-          outputDir: options.outputDir,
-          quiet: options.quiet,
-        })
-      );
+    // Analyze results
+    const executionTime = Date.now() - startTime;
+    const stats = analyzeValidationResults(validationResults, executionTime);
 
-      // Determine success
-      const success = stats.overallValidationRate >= 90;
-      if (!options.quiet) {
-        console.log(
-          chalk.bold(
-            success
-              ? chalk.green("\n✅ Validation completed successfully!")
-              : chalk.red("\n❌ Validation completed with issues")
-          )
-        );
-      }
+    // Generate reports
+    yield* generateReports(options.format, stats, validationResults, {
+      samples: options.samples,
+      outputReport: options.outputReport,
+      outputDir: options.outputDir,
+      quiet: options.quiet,
+    });
 
-      return success;
-    } catch (error) {
-      return yield* Effect.fail(
-        new Error(
-          `Validation failed: ${error instanceof Error ? error.message : String(error)}`
+    // Determine success
+    const success = stats.overallValidationRate >= 90;
+    if (!options.quiet) {
+      yield* Effect.log(
+        chalk.bold(
+          success
+            ? chalk.green("\n✅ Validation completed successfully!")
+            : chalk.red("\n❌ Validation completed with issues")
         )
       );
     }
+
+    return success;
   });
 
 /**
@@ -285,26 +329,26 @@ export const runValidation = (
  */
 export const runAnalysis = (
   options: AnalysisOptions
-): Effect.Effect<void, Error> =>
+): Effect.Effect<void, Error, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     if (!options.quiet) {
-      console.log(chalk.bold.blue("📊 Research Squad Usage Analysis"));
-      console.log(chalk.gray("Analyzing tool usage patterns...\n"));
+      yield* Effect.log(chalk.bold.blue("📊 Research Squad Usage Analysis"));
+      yield* Effect.log(chalk.gray("Analyzing tool usage patterns...\n"));
     }
 
     // Discover and parse files
-    const { jsonFiles } = yield* Effect.promise(() =>
-      discoverFiles(options.logPath, false, options.verbose)
+    const { jsonFiles } = yield* discoverFiles(
+      options.logPath,
+      false,
+      options.verbose
     );
 
     if (jsonFiles.length === 0) {
-      console.log(chalk.yellow("⚠️  No JSON files found"));
+      yield* Effect.log(chalk.yellow("⚠️  No JSON files found"));
       return;
     }
 
-    const { jsonResults } = yield* Effect.promise(() =>
-      parseLogFiles(jsonFiles, [], options.quiet)
-    );
+    const { jsonResults } = yield* parseLogFiles(jsonFiles, [], options.quiet);
 
     // Analyze tool usage
     const allToolCalls = jsonResults.flatMap((result) => result.toolCalls);
@@ -318,28 +362,37 @@ export const runAnalysis = (
     }
 
     if (!options.quiet) {
-      console.log(chalk.cyan("\n📈 Tool Usage Statistics:"));
+      yield* Effect.log(chalk.cyan("\n📈 Tool Usage Statistics:"));
       for (const [tool, count] of Array.from(toolCounts.entries()).sort(
         (a, b) => b[1] - a[1]
       )) {
-        console.log(`  ${tool}: ${count} calls`);
+        yield* Effect.log(`  ${tool}: ${count} calls`);
       }
     }
 
-    if (options.outputReport) {
+    if (options.outputReport !== undefined) {
+      const outputPath = options.outputReport;
       const report = {
         totalCalls: allToolCalls.length,
         toolUsage: Object.fromEntries(toolCounts),
         timestamp: new Date().toISOString(),
       };
 
-      yield* Effect.promise(() =>
-        writeFile(options.outputReport!, JSON.stringify(report, null, 2))
-      );
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs
+        .writeFileString(outputPath, JSON.stringify(report, null, 2))
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new Error(
+                `Failed to write report: ${error.message || String(error)}`
+              )
+          )
+        );
 
       if (!options.quiet) {
-        console.log(
-          chalk.green(`\n✅ Analysis report saved to: ${options.outputReport}`)
+        yield* Effect.log(
+          chalk.green(`\n✅ Analysis report saved to: ${outputPath}`)
         );
       }
     }
@@ -355,23 +408,55 @@ export const runAnalysis = (
  */
 export const runComparison = (
   options: ComparisonOptions
-): Effect.Effect<boolean, Error> =>
+): Effect.Effect<boolean, Error, FileSystem.FileSystem> =>
   Effect.gen(function* () {
     if (!options.quiet) {
-      console.log(chalk.bold.blue("🔄 Report Comparison"));
-      console.log(chalk.gray("Comparing validation reports...\n"));
+      yield* Effect.log(chalk.bold.blue("🔄 Report Comparison"));
+      yield* Effect.log(chalk.gray("Comparing validation reports...\n"));
     }
 
-    // Read both reports
-    const fs = yield* Effect.promise(() => import("node:fs/promises"));
+    // Read both reports using FileSystem service
+    const fs = yield* FileSystem.FileSystem;
 
     const [baselineContent, currentContent] = yield* Effect.all([
-      Effect.promise(() => fs.readFile(options.baseline, "utf-8")),
-      Effect.promise(() => fs.readFile(options.current, "utf-8")),
+      fs
+        .readFileString(options.baseline)
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new Error(
+                `Failed to read baseline file: ${error.message || String(error)}`
+              )
+          )
+        ),
+      fs
+        .readFileString(options.current)
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new Error(
+                `Failed to read current file: ${error.message || String(error)}`
+              )
+          )
+        ),
     ]);
 
-    const baseline = JSON.parse(baselineContent);
-    const current = JSON.parse(currentContent);
+    // Parse JSON with error handling
+    const baseline = yield* Effect.try({
+      try: () => JSON.parse(baselineContent),
+      catch: (error) =>
+        new Error(
+          `Failed to parse baseline JSON: ${error instanceof Error ? error.message : String(error)}`
+        ),
+    });
+
+    const current = yield* Effect.try({
+      try: () => JSON.parse(currentContent),
+      catch: (error) =>
+        new Error(
+          `Failed to parse current JSON: ${error instanceof Error ? error.message : String(error)}`
+        ),
+    });
 
     // Compare validation rates
     const baselineRate = baseline.statistics?.overallValidationRate || 0;
@@ -379,10 +464,10 @@ export const runComparison = (
     const diff = currentRate - baselineRate;
 
     if (!options.quiet) {
-      console.log(chalk.cyan("📊 Comparison Results:"));
-      console.log(`  Baseline: ${baselineRate.toFixed(2)}%`);
-      console.log(`  Current:  ${currentRate.toFixed(2)}%`);
-      console.log(
+      yield* Effect.log(chalk.cyan("📊 Comparison Results:"));
+      yield* Effect.log(`  Baseline: ${baselineRate.toFixed(2)}%`);
+      yield* Effect.log(`  Current:  ${currentRate.toFixed(2)}%`);
+      yield* Effect.log(
         diff >= 0
           ? chalk.green(`  Change:   +${diff.toFixed(2)}%`)
           : chalk.red(`  Change:   ${diff.toFixed(2)}%`)
@@ -391,7 +476,7 @@ export const runComparison = (
 
     const improved = diff >= 0;
     if (!options.quiet) {
-      console.log(
+      yield* Effect.log(
         improved
           ? chalk.green("\n✅ Validation rate stable or improved")
           : chalk.red("\n❌ Validation rate regressed")
