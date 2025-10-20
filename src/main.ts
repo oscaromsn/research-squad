@@ -11,22 +11,29 @@
  * - Single `Effect.provide(MainLayer)` call
  * - All services are memoized and scoped correctly
  * - CLI commands receive fully configured environment
+ * - Unified @effect/cli interface for all commands
  *
  * @module
  */
 
+import { Command } from "@effect/cli";
 import { NodeContext, NodeRuntime } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
-import { executeCommand } from "./cli/router.js";
+import { cli } from "./cli/commands.js";
 import { MainLayer } from "./layers/AppLayer.js";
 
 /**
  * Main application effect
  *
- * Parses command-line arguments and executes the appropriate command.
+ * Executes the unified @effect/cli interface with all application services.
  * All commands run with the complete application layer provided.
  */
-const main = executeCommand(process.argv.slice(2)).pipe(
+const run = Command.run(cli, {
+  name: "research-squad",
+  version: "1.0.0",
+});
+
+const main = run(process.argv.slice(2)).pipe(
   // Provide complete application layer (single provide call)
   Effect.provide(Layer.mergeAll(MainLayer, NodeContext.layer))
 );

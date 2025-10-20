@@ -11,7 +11,7 @@
  */
 
 import { Args, Command, Options } from "@effect/cli";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { BamlClientService } from "../services/BamlClientService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
@@ -214,6 +214,191 @@ export const validateBamlCommand = Command.make("validate-baml", {}, () =>
 );
 
 /**
+ * Validate command - Validate tool call schemas against research logs
+ *
+ * Validates research logs using the existing validation system.
+ * This wraps the complex validation logic from validate.ts in Effect.
+ *
+ * @example
+ * ```bash
+ * bun run validate data/research-logs --include-har --format json
+ * ```
+ */
+export const validateCommand = Command.make(
+  "validate",
+  {
+    logPath: Args.directory({ name: "log-path" }),
+    includeHar: Options.boolean("include-har").pipe(
+      Options.withDefault(false),
+      Options.withDescription("Also parse HAR files for cross-validation")
+    ),
+    outputReport: Options.text("output-report").pipe(
+      Options.withAlias("r"),
+      Options.optional,
+      Options.withDescription("Path for JSON report output")
+    ),
+    format: Options.choice("format", ["console", "json", "both"]).pipe(
+      Options.withAlias("f"),
+      Options.withDefault("console" as const),
+      Options.withDescription("Output format")
+    ),
+    samples: Options.integer("samples").pipe(
+      Options.withAlias("s"),
+      Options.withDefault(3),
+      Options.withDescription("Number of validation samples to show")
+    ),
+    verbose: Options.boolean("verbose").pipe(
+      Options.withAlias("v"),
+      Options.withDefault(false)
+    ),
+    quiet: Options.boolean("quiet").pipe(
+      Options.withAlias("q"),
+      Options.withDefault(false)
+    ),
+    outputDir: Options.text("output-dir").pipe(
+      Options.optional,
+      Options.withDescription("Output directory for reports")
+    ),
+  },
+  ({
+    logPath,
+    includeHar,
+    outputReport,
+    format,
+    samples,
+    verbose,
+    quiet,
+    outputDir,
+  }) =>
+    Effect.gen(function* () {
+      yield* Effect.logInfo("Running validation suite", {
+        logPath,
+        includeHar,
+        format,
+      });
+
+      // Import validation logic dynamically to avoid circular dependencies
+      const { runValidation } = yield* Effect.promise(
+        () => import("../validation/cli-validation.js")
+      );
+
+      // Run validation and handle exit codes
+      const success = yield* runValidation({
+        logPath,
+        includeHar,
+        outputReport: Option.getOrUndefined(outputReport),
+        format,
+        samples,
+        verbose,
+        quiet,
+        outputDir: Option.getOrUndefined(outputDir),
+      });
+
+      if (!success) {
+        return yield* Effect.fail(new Error("Validation failed"));
+      }
+    })
+);
+
+/**
+ * Analyze command - Analyze tool usage patterns
+ *
+ * Analyzes tool usage statistics from research logs.
+ *
+ * @example
+ * ```bash
+ * bun run analyze data/research-logs --output-report usage.json
+ * ```
+ */
+export const analyzeCommand = Command.make(
+  "analyze",
+  {
+    logPath: Args.directory({ name: "log-path" }),
+    outputReport: Options.text("output-report").pipe(
+      Options.withAlias("r"),
+      Options.optional,
+      Options.withDescription("Path for analysis report output")
+    ),
+    includeUsage: Options.boolean("include-usage").pipe(
+      Options.withDefault(true),
+      Options.withDescription("Include detailed usage analysis")
+    ),
+    verbose: Options.boolean("verbose").pipe(
+      Options.withAlias("v"),
+      Options.withDefault(false)
+    ),
+    quiet: Options.boolean("quiet").pipe(
+      Options.withAlias("q"),
+      Options.withDefault(false)
+    ),
+  },
+  ({ logPath, outputReport, includeUsage, verbose, quiet }) =>
+    Effect.gen(function* () {
+      yield* Effect.logInfo("Running usage analysis", { logPath });
+
+      const { runAnalysis } = yield* Effect.promise(
+        () => import("../validation/cli-validation.js")
+      );
+
+      yield* runAnalysis({
+        logPath,
+        outputReport: Option.getOrUndefined(outputReport),
+        includeUsage,
+        verbose,
+        quiet,
+      });
+    })
+);
+
+/**
+ * Compare command - Compare two validation reports
+ *
+ * Compares baseline and current validation reports to detect regressions.
+ *
+ * @example
+ * ```bash
+ * bun run compare baseline.json current.json
+ * ```
+ */
+export const compareCommand = Command.make(
+  "compare",
+  {
+    baseline: Args.file({ name: "baseline", exists: "yes" }),
+    current: Args.file({ name: "current", exists: "yes" }),
+    verbose: Options.boolean("verbose").pipe(
+      Options.withAlias("v"),
+      Options.withDefault(false)
+    ),
+    quiet: Options.boolean("quiet").pipe(
+      Options.withAlias("q"),
+      Options.withDefault(false)
+    ),
+  },
+  ({ baseline, current, verbose, quiet }) =>
+    Effect.gen(function* () {
+      yield* Effect.logInfo("Comparing validation reports", {
+        baseline,
+        current,
+      });
+
+      const { runComparison } = yield* Effect.promise(
+        () => import("../validation/cli-validation.js")
+      );
+
+      const improved = yield* runComparison({
+        baseline,
+        current,
+        verbose,
+        quiet,
+      });
+
+      if (!improved) {
+        return yield* Effect.fail(new Error("Regression detected"));
+      }
+    })
+);
+
+/**
  * Base command (required for subcommands to work)
  */
 const baseCommand = Command.make("research-squad", {}, () => Effect.void);
@@ -228,5 +413,8 @@ export const cli = baseCommand.pipe(
     queryCommand,
     listSessionsCommand,
     validateBamlCommand,
+    validateCommand,
+    analyzeCommand,
+    compareCommand,
   ])
 );
