@@ -1,4 +1,4 @@
-import { Chunk, DateTime, Effect, HashMap, Ref } from "effect";
+import { Chunk, DateTime, Effect, HashMap, Option, Ref } from "effect";
 import type { AgentFinding } from "../../baml_client/types.js";
 import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
 import {
@@ -220,7 +220,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const sessions = yield* Ref.get(activeSessions);
             const session = HashMap.get(sessions, sessionId);
 
-            if (session._tag === "None") {
+            if (Option.isNone(session)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({ sessionId: sessionId as string })
               );
@@ -264,7 +264,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const maybeSession = HashMap.get(sessions, sessionId);
 
             // Check if session exists
-            if (maybeSession._tag === "None") {
+            if (Option.isNone(maybeSession)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({
                   sessionId: sessionId as string,
@@ -330,7 +330,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const maybeSession = HashMap.get(sessions, sessionId);
 
             // Check if session exists
-            if (maybeSession._tag === "None") {
+            if (Option.isNone(maybeSession)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({
                   sessionId: sessionId as string,
@@ -365,6 +365,8 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
          * Appends a finding from a subagent to the session's findings array.
          * This is called each time a subagent completes its research task.
          *
+         * Uses atomic Ref.modify to prevent race conditions in concurrent scenarios.
+         *
          * @param sessionId - Session to update
          * @param finding - Agent finding to add
          *
@@ -384,37 +386,47 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
           finding: AgentFinding
         ): Effect.Effect<void, SessionNotFoundError> =>
           Effect.gen(function* () {
-            yield* Ref.update(activeSessions, (sessions) => {
-              const maybeSession = HashMap.get(sessions, sessionId);
+            // Use atomic Ref.modify to check and update in a single operation
+            const resultEffect = yield* Ref.modify(
+              activeSessions,
+              (
+                sessions
+              ): readonly [
+                Effect.Effect<void, SessionNotFoundError>,
+                HashMap.HashMap<SessionId, ResearchSession>,
+              ] => {
+                const maybeSession = HashMap.get(sessions, sessionId);
 
-              if (maybeSession._tag === "None") {
-                // We can't fail inside update, so we'll handle this after
-                return sessions;
+                if (Option.isNone(maybeSession)) {
+                  // Return failure effect and unchanged state
+                  const error = new SessionNotFoundError({
+                    sessionId: sessionId as string,
+                  });
+                  return [Effect.fail(error), sessions];
+                }
+
+                const session = maybeSession.value;
+                const updated = new ResearchSession({
+                  ...session,
+                  agentFindings: [...session.agentFindings, finding],
+                  updatedAt: DateTime.unsafeNow(),
+                });
+
+                const newSessions = HashMap.set(sessions, sessionId, updated);
+
+                // Return success effect and new state
+                // Chain logging with void success
+                const successEffect: Effect.Effect<void, SessionNotFoundError> =
+                  Effect.logDebug(
+                    `Added finding from ${finding.agent_name} to session ${sessionId as string}`
+                  ).pipe(Effect.zipRight(Effect.void));
+
+                return [successEffect, newSessions];
               }
-
-              const session = maybeSession.value;
-              const updated = new ResearchSession({
-                ...session,
-                agentFindings: [...session.agentFindings, finding],
-                updatedAt: DateTime.unsafeNow(),
-              });
-
-              return HashMap.set(sessions, sessionId, updated);
-            });
-
-            // Verify the session exists
-            const sessions = yield* Ref.get(activeSessions);
-            const maybeSession = HashMap.get(sessions, sessionId);
-
-            if (maybeSession._tag === "None") {
-              return yield* Effect.fail(
-                new SessionNotFoundError({ sessionId: sessionId as string })
-              );
-            }
-
-            yield* Effect.logDebug(
-              `Added finding from ${finding.agent_name} to session ${sessionId as string}`
             );
+
+            // Execute the effect returned from modify
+            yield* resultEffect;
           }).pipe(
             Effect.withSpan("SessionManagerService.addAgentFinding", {
               attributes: {
@@ -446,7 +458,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const maybeSession = HashMap.get(sessions, sessionId);
 
             // Check if session exists
-            if (maybeSession._tag === "None") {
+            if (Option.isNone(maybeSession)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({
                   sessionId: sessionId as string,
@@ -512,7 +524,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const maybeSession = HashMap.get(sessions, sessionId);
 
             // Check if session exists
-            if (maybeSession._tag === "None") {
+            if (Option.isNone(maybeSession)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({
                   sessionId: sessionId as string,
