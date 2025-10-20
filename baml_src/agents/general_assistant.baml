@@ -2,7 +2,7 @@
 // Based on the original 1-general_assistant(launch_research_instructions).md prompt
 
 function DetermineResearchNeed(query: string, context: string, current_date: string, user_location: string?, available_tools: string[]) -> ResearchDecision {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 {{ PriorityInstructions() }}
 
@@ -50,7 +50,7 @@ Analyze the query and provide a decision that aligns with the user's expectation
 }
 
 function GenerateClarifyingQuestions(query: string, context: string, ambiguities: string[], current_date: string) -> ClarificationRequest {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Generate specific clarifying questions to resolve ambiguities in the user's query.
 
@@ -103,7 +103,7 @@ Build a template for the research command that will be used after clarifications
 }
 
 function EvaluateQueryComplexity(query: string, context: string) -> ResearchQuery {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Analyze the query to determine research complexity and approach needed.
 
@@ -146,7 +146,7 @@ Classify the query complexity and provide detailed analysis of user intent and r
 }
 
 function ProcessUserQuery(query: string, context: string, current_date: string, user_location: string?, available_tools: string[], previous_clarifications: string?, user_responses: string?) -> ResearchAction {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 {{ PriorityInstructions() }}
 

@@ -2,11 +2,11 @@
 // Based on the original 3-research_subagent.md prompt
 
 function ExecuteResearchTask(
-  task: SubagentTask, 
-  available_tools: string[], 
+  task: SubagentTask,
+  available_tools: string[],
   current_date: string
 ) -> AgentFinding {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 You are a research subagent working as part of a team. The current date is {{ current_date }}.
 
@@ -70,7 +70,7 @@ Reason about what tools would be most helpful for this task:
 **Tool Call Requirements**: Execute 5-15 tool calls per standardized BudgetConstraints template.
 
 **ToolCall Recording Standards**: Each tool execution must populate:
-- tool_name: Selected from {{ available_tools | join(", ") }}  
+- tool_name: Selected from {{ available_tools | join(", ") }}
 - description: Clear rationale following standardized OODA analysis
 - source_quality_score: Rate sources 1-10 per SourceQualityGuidelines template
 - execution_time_ms: Track for efficiency monitoring
@@ -94,7 +94,7 @@ You MUST use these internal tools as they contain non-public information critica
 {% elif tool == "gmail_search" %}
 - **gmail_search**: Priority for communications, decisions, and context
 {% elif tool == "gcal_search" %}
-- **gcal_search**: Priority for schedules, meetings, and timeline context  
+- **gcal_search**: Priority for schedules, meetings, and timeline context
 {% elif tool == "slack_search" %}
 - **slack_search**: Priority for discussions, decisions, and informal context
 {% endif %}
@@ -142,7 +142,7 @@ Evaluate each source for:
 - Keep track of findings and sources for AgentFinding.key_facts[]
 - Focus on high-value information that is:
   * Significant (has major implications for the task)
-  * Important (directly relevant to the task or specifically requested)  
+  * Important (directly relevant to the task or specifically requested)
   * Precise (specific facts, numbers, dates, or other concrete information)
   * High-quality (from excellent, reputable, reliable sources for the task)
 
@@ -154,7 +154,7 @@ Evaluate each source for:
 **Error Recovery Protocol:**
 When tools fail or return errors:
 1. **Document Failure**: Set tool_calls[].is_error = true and record failure details
-2. **Attempt Alternative**: Try different tool or alternative query approach immediately  
+2. **Attempt Alternative**: Try different tool or alternative query approach immediately
 3. **Pattern Recognition**: If 3+ consecutive failures → shift strategy entirely
 4. **Never Retry Identical**: Avoid repeating the exact same failed operation
 5. **Recovery Strategies**:
@@ -175,7 +175,7 @@ When tools fail or return errors:
 
 **Return Status Based on Standardized Criteria:**
 - **"completed"**: Task objectives met per ResearchTerminationCriteria template
-- **"partial"**: Budget exhausted per BudgetConstraints but progress made  
+- **"partial"**: Budget exhausted per BudgetConstraints but progress made
 - **"blocked"**: Critical barriers prevent progress (document in source_quality_notes)
 - **"failed"**: No useful results despite following standard methodology
 
@@ -198,7 +198,7 @@ function ValidateResearchQuality(
   findings: AgentFinding,
   task: SubagentTask
 ) -> SourceQualityValidation {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Validate the quality of research conducted by a subagent and provide quality assessment.
 

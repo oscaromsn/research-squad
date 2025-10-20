@@ -2,7 +2,7 @@
 // Based on the original 4-citations_agent.md prompt
 
 function AddCitations(report: string, sources: Source[]) -> CitedReport {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 You are an agent for adding correct citations to a research report. You are given a report within <synthesized_text> tags, which was generated based on the provided sources. However, the sources are not cited in the <synthesized_text>. Your task is to enhance user trust by generating correct, appropriate citations for this report.
 
@@ -52,7 +52,7 @@ function EvaluateCitationQuality(
   cited_report: string,
   sources: Source[]
 ) -> ValidationResult {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Evaluate the quality of citations added to a research report.
 

@@ -14,7 +14,7 @@
 // ============================================================================
 
 function UtilityCompressResearchState(findings: AgentFinding[], strategy: ResearchStrategy, query: string, context_tokens: int) -> MemorySnapshot {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Compress the current research state into an efficient memory snapshot that preserves all critical information while reducing context size.
 
@@ -76,7 +76,7 @@ Create a compressed memory snapshot that:
 }
 
 function UtilityRestoreFromSnapshot(snapshot: MemorySnapshot, additional_context: string?) -> ResearchCompletion {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Restore research session from compressed memory snapshot and determine the optimal path to completion.
 
@@ -139,7 +139,7 @@ Determine the optimal completion strategy and provide detailed guidance for fina
 }
 
 function UtilityPruneRedundantFindings(findings: AgentFinding[], quality_threshold: float) -> AgentFinding[] {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Analyze agent findings to identify and remove redundant information while preserving all unique insights and high-quality discoveries.
 
@@ -203,7 +203,7 @@ Generate a pruned findings list that eliminates redundancy while preserving all 
 }
 
 function UtilityEvaluateMemoryEfficiency(current_context_tokens: int, findings: AgentFinding[], target_compression: float) -> ResearchQualityMetrics {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Evaluate the memory efficiency of the current research session and recommend optimization strategies.
 
@@ -271,7 +271,7 @@ Generate comprehensive memory efficiency assessment with actionable optimization
 // ============================================================================
 
 function UtilityOptimizeContextFlow(session_history: ResearchSession[], current_findings: AgentFinding[]) -> ParallelTaskBatch {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Optimize the research context flow by analyzing session history and current findings to determine the most efficient next steps.
 
@@ -343,7 +343,7 @@ Generate an optimized parallel task batch that maximizes research efficiency whi
 }
 
 function UtilityArchiveCompletedResearch(session: ResearchSession, compression_level: "minimal" | "standard" | "aggressive") -> MemorySnapshot {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Archive a completed research session with appropriate compression level for long-term storage and potential future reference.
 
@@ -435,7 +435,7 @@ Generate a properly archived memory snapshot suitable for long-term storage and 
 // ============================================================================
 
 function UtilitySaveResearchContext(strategy: ResearchStrategy, findings: AgentFinding[], context_size_tokens: int, current_query: string) -> MemorySnapshot {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 The research context is approaching the 200,000 token limit. Create a compressed memory snapshot to preserve critical research state for session continuity.
 
@@ -485,7 +485,7 @@ Create a comprehensive memory snapshot that will enable seamless research contin
 }
 
 function UtilityRestoreFromMemorySnapshot(snapshot: MemorySnapshot, new_query_context: string) -> ResearchStrategy {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Restore research session from memory snapshot and develop strategy for completing the remaining work.
 
@@ -542,7 +542,7 @@ Generate an updated research strategy that seamlessly continues from the memory 
 // ============================================================================
 
 function UtilityDetermineToolPriority(query: string, available_tools: string[], findings: AgentFinding[]) -> ToolAvailability {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Analyze the query and current research progress to determine optimal tool prioritization and usage strategy.
 
@@ -553,14 +553,9 @@ Completed Research: {{ findings | length }} agents completed
 Total Sources Found: {{ findings | map(attribute='sources_found') | sum }}
 
 **Tool Categorization:**
-{% set internal_tools = available_tools | select('match', '^(google_drive_search|gmail_search|gcal_search|slack_search)$') | list %}
 {% set core_tools = ["web_search", "web_fetch", "complete_task"] %}
-{% set integration_tools = available_tools | reject('match', '^(web_search|web_fetch|complete_task|google_drive_search|gmail_search|gcal_search|slack_search)$') | list %}
 
-**Available Tool Categories:**
-- **Core Tools**: {{ (core_tools | select('in', available_tools)) | join(", ") }}
-- **Internal Tools**: {{ internal_tools | join(", ") }}
-- **Integration Tools**: {{ integration_tools | join(", ") }}
+**Available Tools**: {{ available_tools | join(", ") }}
 
 **Query Analysis for Tool Selection:**
 
@@ -595,7 +590,7 @@ Generate a comprehensive tool availability assessment with clear prioritization 
 }
 
 function UtilityValidateResearchBudget(strategy: ResearchStrategy, current_tool_calls: int, findings: AgentFinding[]) -> ResearchBudget {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Validate current research budget and determine if additional tool calls are justified or if research should be terminated.
 

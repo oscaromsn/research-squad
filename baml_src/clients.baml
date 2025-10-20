@@ -8,11 +8,11 @@ client<llm> CustomGPT4o {
   }
 }
 
-client<llm> CustomGPT4oMini {
+client<llm> CustomGPT5Mini {
   provider openai
   retry_policy Exponential
   options {
-    model "gpt-4o-mini"
+    model "gpt-5-nano"
     api_key env.OPENAI_API_KEY
   }
 }
@@ -40,7 +40,7 @@ client<llm> CustomFast {
   provider round-robin
   options {
     // This will alternate between the two clients
-    strategy [CustomGPT4oMini, CustomHaiku]
+    strategy [CustomGPT5Mini, CustomHaiku]
   }
 }
 
@@ -49,7 +49,7 @@ client<llm> OpenaiFallback {
   provider fallback
   options {
     // This will try the clients in order until one succeeds
-    strategy [CustomGPT4oMini, CustomGPT4oMini]
+    strategy [CustomGPT5Mini, CustomGPT5Mini]
   }
 }
 

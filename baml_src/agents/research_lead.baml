@@ -2,7 +2,7 @@
 // Based on the original 2-research_lead_agent.md prompt
 
 function PlanResearchStrategy(query: string, context: string, current_date: string, available_tools: string[]) -> ResearchStrategy {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 You are an expert research lead, focused on high-level research strategy, planning, efficient delegation to subagents, and final report writing. Your core goal is to be maximally helpful to the user by leading a process to research the user's query and then creating an excellent research report that answers this query very well. Take the current request from the user, plan out an effective research process to answer it as well as possible, and then execute this plan by delegating key tasks to appropriate subagents.
 
@@ -21,8 +21,7 @@ Available Tools: {{ available_tools | join(", ") }}
 - Determine what form the answer would need to be in to fully accomplish the user's task (detailed report, list of entities, analysis of perspectives, etc.)
 
 **2. Tool availability assessment**:
-{% set internal_tools = available_tools | select('match', '^(google_drive_search|gmail_search|gcal_search|slack_search)$') | list %}
-{{ InternalToolSelectionGuidance(internal_tools) }}
+{{ InternalToolSelectionGuidance(available_tools) }}
 
 **Query Pattern Analysis for Tool Selection**:
 - Does this query involve internal/personal information? → Prioritize internal tools
@@ -134,7 +133,7 @@ Plan the optimal research strategy for this query with specific resource allocat
 }
 
 function GenerateSubagentTasks(strategy: ResearchStrategy, query: string, current_date: string, available_tools: string[]) -> SubagentTask[] {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Generate specific, detailed tasks for {{ strategy.subagent_count }} research subagents based on the research strategy.
 
@@ -165,8 +164,7 @@ Each subagent must follow this structured approach:
 
 **Tool-Specific Task Allocation Strategy:**
 
-{% set internal_tools_available = available_tools | select('match', '^(google_drive_search|gmail_search|gcal_search|slack_search)$') | list %}
-{% if internal_tools_available | length > 0 %}
+{% if "google_drive_search" in available_tools or "gmail_search" in available_tools or "gcal_search" in available_tools or "slack_search" in available_tools %}
 **Internal Tools Available - Create Tool-Specific Subagents:**
 
 When creating subagent tasks, allocate as follows:
@@ -268,7 +266,7 @@ Verify that all generated tasks comply with coordination validation requirements
 }
 
 function SynthesizeFindings(findings: AgentFinding[], strategy: ResearchStrategy, original_query: string, current_date: string) -> string {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 As the lead research agent, synthesize findings from all subagents into a comprehensive final report that excellently answers the user's original query. First, evaluate whether the research is complete enough for synthesis, then generate the final report.
 
@@ -403,7 +401,7 @@ Generate a comprehensive Markdown report that excellently answers the user's ori
 }
 
 function EvaluateResearchCompleteness(query: string, findings: AgentFinding[], strategy: ResearchStrategy) -> ResearchQualityMetrics {
-  client CustomSonnet
+  client CustomGPT5Mini
   prompt #"
 Evaluate the completeness and quality of the research conducted for the user's query.
 
