@@ -1,6 +1,8 @@
 import { Chunk, Effect } from "effect";
 import type {
   AgentFinding,
+  ResearchDecision,
+  ResearchStrategy,
   Source,
   SubagentTask,
   ToolCall,
@@ -9,6 +11,7 @@ import {
   BamlExecutionError,
   OrchestrationError,
   SessionNotFoundError,
+  type SessionStateError,
 } from "../domain/errors.js";
 import type { ResearchSession, SessionId } from "../domain/models/session.js";
 import { SynthesizedResult } from "../domain/models/session.js";
@@ -32,6 +35,224 @@ export const DEFAULT_OPTIONS: OrchestrationOptions = {
   maxParallelSubagents: 10,
   qualityThreshold: 7.0,
 };
+
+// ============================================================================
+// PHASE EXTRACTION FUNCTIONS (ORCHESTRATION PIPELINE)
+// ============================================================================
+
+/**
+ * Phase 1: Determine if the query needs full research
+ *
+ * Uses the BAML General Assistant to decide if comprehensive research is needed
+ * or if the query is simple/conversational.
+ *
+ * @param baml - BAML client service for LLM interactions
+ * @param sessionManager - Session management service
+ * @param queryText - User's research query
+ * @param context - Additional context provided by user
+ * @param currentDate - Current ISO date for temporal context
+ * @param sessionId - Session identifier for status updates
+ * @returns Effect with research decision
+ *
+ * @internal - exported for testing purposes
+ */
+export function determineResearchNeed(
+  baml: BamlClientService,
+  sessionManager: SessionManagerService,
+  queryText: string,
+  context: string,
+  currentDate: string,
+  sessionId: SessionId
+): Effect.Effect<
+  ResearchDecision,
+  BamlExecutionError | SessionNotFoundError | SessionStateError
+> {
+  return Effect.gen(function* () {
+    yield* Effect.logInfo("Phase 1: Evaluating research need...");
+    yield* sessionManager.updateSessionStatus(sessionId, "planning");
+
+    const decision = yield* baml.determineResearchNeed(
+      queryText,
+      context,
+      currentDate
+    );
+
+    return decision;
+  });
+}
+
+/**
+ * Phase 2: Plan research strategy
+ *
+ * Uses the BAML Research Lead Agent to create a comprehensive research strategy
+ * including query type classification, approach, and required subagent count.
+ *
+ * @param baml - BAML client service for LLM interactions
+ * @param sessionManager - Session management service
+ * @param toolRouter - Tool router for discovering available tools
+ * @param queryText - User's research query
+ * @param context - Additional context provided by user
+ * @param currentDate - Current ISO date for temporal context
+ * @param sessionId - Session identifier for status updates
+ * @param maxSubagents - Maximum allowed subagent count (for capping)
+ * @returns Effect with research strategy (potentially capped)
+ *
+ * @internal - exported for testing purposes
+ */
+export function planResearch(
+  baml: BamlClientService,
+  sessionManager: SessionManagerService,
+  toolRouter: ToolRouterService,
+  queryText: string,
+  context: string,
+  currentDate: string,
+  sessionId: SessionId,
+  maxSubagents: number
+): Effect.Effect<
+  ResearchStrategy,
+  BamlExecutionError | SessionNotFoundError | SessionStateError
+> {
+  return Effect.gen(function* () {
+    yield* Effect.logInfo("Phase 2: Planning research strategy...");
+    const availableTools = yield* toolRouter.getAvailableTools;
+
+    const strategy = yield* baml.planResearchStrategy(
+      queryText,
+      context,
+      currentDate,
+      availableTools
+    );
+
+    // Enforce subagent limits
+    const cappedStrategy = {
+      ...strategy,
+      subagent_count: Math.min(strategy.subagent_count, maxSubagents),
+    };
+
+    if (strategy.subagent_count > maxSubagents) {
+      yield* Effect.logWarning(
+        `Capping subagents from ${strategy.subagent_count} to ${maxSubagents}`
+      );
+    }
+
+    yield* sessionManager.updateSessionStrategy(sessionId, cappedStrategy);
+
+    yield* Effect.logInfo(
+      `Strategy: ${cappedStrategy.query_type} with ${cappedStrategy.subagent_count} agents`
+    );
+
+    return cappedStrategy;
+  });
+}
+
+/**
+ * Phase 3: Generate subagent tasks
+ *
+ * Uses the BAML Task Planner to decompose the research strategy into
+ * specific, actionable tasks for individual subagents.
+ *
+ * @param baml - BAML client service for LLM interactions
+ * @param strategy - Research strategy from Phase 2
+ * @param queryText - User's research query
+ * @param currentDate - Current ISO date for temporal context
+ * @param availableTools - List of available tool names
+ * @returns Effect with array of subagent tasks
+ *
+ * @internal - exported for testing purposes
+ */
+export function generateResearchTasks(
+  baml: BamlClientService,
+  strategy: ResearchStrategy,
+  queryText: string,
+  currentDate: string,
+  availableTools: ReadonlyArray<string>
+): Effect.Effect<ReadonlyArray<SubagentTask>, BamlExecutionError> {
+  return Effect.gen(function* () {
+    yield* Effect.logInfo("Phase 3: Generating subagent tasks...");
+    const tasks = yield* baml.generateSubagentTasks(
+      strategy,
+      queryText,
+      currentDate,
+      availableTools
+    );
+
+    yield* Effect.logInfo(`Generated ${tasks.length} tasks`);
+
+    return tasks;
+  });
+}
+
+/**
+ * Phase 5 & 6: Synthesize research and finalize session
+ *
+ * Uses the BAML Synthesis Agent to combine agent findings into a coherent
+ * research report, then creates the final session with all metadata.
+ *
+ * @param baml - BAML client service for LLM interactions
+ * @param sessionManager - Session management service
+ * @param findings - Results from all executed subagents
+ * @param strategy - Research strategy that was executed
+ * @param queryText - Original user query
+ * @param currentDate - Current ISO date for temporal context
+ * @param sessionId - Session identifier for final update
+ * @returns Effect with completed research session
+ *
+ * @internal - exported for testing purposes
+ */
+export function synthesizeResearch(
+  baml: BamlClientService,
+  sessionManager: SessionManagerService,
+  findings: ReadonlyArray<AgentFinding>,
+  strategy: ResearchStrategy,
+  queryText: string,
+  currentDate: string,
+  sessionId: SessionId
+): Effect.Effect<
+  ResearchSession,
+  BamlExecutionError | SessionNotFoundError | SessionStateError
+> {
+  return Effect.gen(function* () {
+    yield* Effect.logInfo("Phase 5: Synthesizing research findings...");
+    yield* sessionManager.updateSessionStatus(sessionId, "synthesizing");
+
+    const report = yield* baml.synthesizeFindings(
+      findings,
+      strategy,
+      queryText,
+      currentDate
+    );
+
+    // Phase 6: Extract sources and create final result
+    yield* Effect.logInfo("Phase 6: Finalizing research session...");
+    const sources = extractSourcesFromFindings(findings);
+
+    const synthesizedResult = new SynthesizedResult({
+      answer: report,
+      key_findings: Chunk.toReadonlyArray(
+        Chunk.flatMap(Chunk.fromIterable(findings), (f) =>
+          Chunk.fromIterable(f.key_facts)
+        )
+      ).slice(0, 20), // Top 20 key findings
+      sources_used: sources.map((s) => s.url),
+      confidence_level: calculateAverageConfidence(findings),
+      methodology_notes: `Multi-agent research using ${strategy.query_type} approach with ${findings.length} agents`,
+      limitations: identifyLimitations(findings),
+    });
+
+    // Complete session (ResearchSession schema validates findings automatically)
+    const completedSession = yield* sessionManager.completeSession(
+      sessionId,
+      synthesizedResult,
+      findings
+    );
+
+    yield* Effect.logInfo(
+      `Research completed successfully! ${findings.length} agents, ${sources.length} sources`
+    );
+
+    return completedSession;
+  });
+}
 
 /**
  * MultiAgentOrchestratorService - Coordinates multi-agent research workflows
@@ -133,72 +354,47 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
             // Wrap entire process in error handler
             return yield* Effect.gen(function* () {
               // Phase 1: Determine if research is needed
-              yield* Effect.logInfo("Phase 1: Evaluating research need...");
-              yield* sessionManager.updateSessionStatus(sessionId, "planning");
-
-              const decision = yield* baml.determineResearchNeed(
+              const decision = yield* determineResearchNeed(
+                baml,
+                sessionManager,
                 queryText,
                 context,
-                currentDate
+                currentDate,
+                sessionId
               );
 
               if (!decision.needs_research) {
                 yield* Effect.logInfo("Simple query - no full research needed");
-                const simpleResult = yield* handleSimpleResponse(
+                return yield* handleSimpleResponse(
                   sessionManager,
                   sessionId,
                   decision.reasoning
                 );
-                return simpleResult;
               }
 
               // Phase 2: Plan research strategy
-              yield* Effect.logInfo("Phase 2: Planning research strategy...");
-              const availableTools = yield* toolRouter.getAvailableTools;
-
-              const strategy = yield* baml.planResearchStrategy(
+              const strategy = yield* planResearch(
+                baml,
+                sessionManager,
+                toolRouter,
                 queryText,
                 context,
                 currentDate,
-                availableTools
-              );
-
-              // Enforce subagent limits
-              const cappedStrategy = {
-                ...strategy,
-                subagent_count: Math.min(
-                  strategy.subagent_count,
-                  opts.maxParallelSubagents
-                ),
-              };
-
-              if (strategy.subagent_count > opts.maxParallelSubagents) {
-                yield* Effect.logWarning(
-                  `Capping subagents from ${strategy.subagent_count} to ${opts.maxParallelSubagents}`
-                );
-              }
-
-              yield* sessionManager.updateSessionStrategy(
                 sessionId,
-                cappedStrategy
-              );
-
-              yield* Effect.logInfo(
-                `Strategy: ${cappedStrategy.query_type} with ${cappedStrategy.subagent_count} agents`
+                opts.maxParallelSubagents
               );
 
               // Phase 3: Generate subagent tasks
-              yield* Effect.logInfo("Phase 3: Generating subagent tasks...");
-              const tasks = yield* baml.generateSubagentTasks(
-                cappedStrategy,
+              const availableTools = yield* toolRouter.getAvailableTools;
+              const tasks = yield* generateResearchTasks(
+                baml,
+                strategy,
                 queryText,
                 currentDate,
                 availableTools
               );
 
-              yield* Effect.logInfo(`Generated ${tasks.length} tasks`);
-
-              // Phase 4: Execute subagents in parallel
+              // Phase 4: Execute subagents in parallel (already extracted)
               yield* Effect.logInfo(
                 "Phase 4: Executing research subagents in parallel..."
               );
@@ -218,51 +414,16 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
                 `Completed research with ${findings.length} agent findings`
               );
 
-              // Phase 5: Synthesize findings
-              yield* Effect.logInfo(
-                "Phase 5: Synthesizing research findings..."
-              );
-              yield* sessionManager.updateSessionStatus(
-                sessionId,
-                "synthesizing"
-              );
-
-              const report = yield* baml.synthesizeFindings(
+              // Phase 5 & 6: Synthesize and finalize
+              return yield* synthesizeResearch(
+                baml,
+                sessionManager,
                 findings,
-                cappedStrategy,
+                strategy,
                 queryText,
-                currentDate
+                currentDate,
+                sessionId
               );
-
-              // Phase 6: Extract sources and create final result
-              yield* Effect.logInfo("Phase 6: Finalizing research session...");
-              const sources = extractSourcesFromFindings(findings);
-
-              const synthesizedResult = new SynthesizedResult({
-                answer: report,
-                key_findings: Chunk.toReadonlyArray(
-                  Chunk.flatMap(Chunk.fromIterable(findings), (f) =>
-                    Chunk.fromIterable(f.key_facts)
-                  )
-                ).slice(0, 20), // Top 20 key findings
-                sources_used: sources.map((s) => s.url),
-                confidence_level: calculateAverageConfidence(findings),
-                methodology_notes: `Multi-agent research using ${cappedStrategy.query_type} approach with ${findings.length} agents`,
-                limitations: identifyLimitations(findings),
-              });
-
-              // Complete session (ResearchSession schema validates findings automatically)
-              const completedSession = yield* sessionManager.completeSession(
-                sessionId,
-                synthesizedResult,
-                findings
-              );
-
-              yield* Effect.logInfo(
-                `Research completed successfully! ${findings.length} agents, ${sources.length} sources`
-              );
-
-              return completedSession;
             }).pipe(
               // Handle all errors and mark session as failed
               Effect.catchAll((error) =>
