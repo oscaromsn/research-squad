@@ -78,7 +78,15 @@ export function determineResearchNeed(
     );
 
     return decision;
-  });
+  }).pipe(
+    Effect.withSpan("orchestrator.phase1.determineResearchNeed", {
+      attributes: {
+        "app.query.length": queryText.length,
+        "app.context.present": context.length > 0,
+        "app.session.id": sessionId as string,
+      },
+    })
+  );
 }
 
 /**
@@ -142,7 +150,15 @@ export function planResearch(
     );
 
     return cappedStrategy;
-  });
+  }).pipe(
+    Effect.withSpan("orchestrator.phase2.planResearch", {
+      attributes: {
+        "app.query.length": queryText.length,
+        "app.max.subagents": maxSubagents,
+        "app.session.id": sessionId as string,
+      },
+    })
+  );
 }
 
 /**
@@ -179,7 +195,15 @@ export function generateResearchTasks(
     yield* Effect.logInfo(`Generated ${tasks.length} tasks`);
 
     return tasks;
-  });
+  }).pipe(
+    Effect.withSpan("orchestrator.phase3.generateTasks", {
+      attributes: {
+        "app.strategy.queryType": strategy.query_type,
+        "app.strategy.subagentCount": strategy.subagent_count,
+        "app.tools.available": availableTools.length,
+      },
+    })
+  );
 }
 
 /**
@@ -251,7 +275,15 @@ export function synthesizeResearch(
     );
 
     return completedSession;
-  });
+  }).pipe(
+    Effect.withSpan("orchestrator.phase5and6.synthesizeResearch", {
+      attributes: {
+        "app.findings.count": findings.length,
+        "app.strategy.queryType": strategy.query_type,
+        "app.session.id": sessionId as string,
+      },
+    })
+  );
 }
 
 /**
