@@ -327,6 +327,8 @@ export const validateToolCall = (
 
     // Validate tool input is valid JSON if present
     if (toolCall.tool_input) {
+      // ✅ SAFE: This is Effect.try's declarative API, not a try-catch block in Effect.gen
+      // The 'try' and 'catch' properties define how to handle sync operations that may throw
       yield* Effect.try({
         try: () => JSON.parse(toolCall.tool_input),
         catch: () =>

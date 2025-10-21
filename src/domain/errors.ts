@@ -319,8 +319,17 @@ export const isDefect = (error: unknown): error is BamlParseError => {
 /**
  * Helper to extract error message for logging
  *
- * Uses instanceof checks for type safety. While Match.value would be more elegant,
- * it causes deep type instantiation errors with our error class hierarchy.
+ * **NOTE:** This uses instanceof checks instead of Match.value for a specific reason:
+ * Match.value requires a known discriminated union type, but this function accepts
+ * `unknown` (could be any error, not just our tagged errors). TypeScript cannot
+ * narrow `unknown` to our tagged error union without runtime checks first.
+ *
+ * While Match.value would be more idiomatic for known Effect error unions,
+ * instanceof checks are the correct pattern when the input type is `unknown`.
+ *
+ * **Attempted Migration (2025-10-20):** Tried using Match.value but TypeScript
+ * reports "Argument of type 'X' is not assignable to parameter of type 'never'"
+ * for all Match.tag calls, confirming this limitation.
  */
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof BamlExecutionError) {
