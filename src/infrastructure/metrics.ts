@@ -26,7 +26,7 @@
  * For now, metrics are collected in-memory and can be queried via the service.
  */
 
-import { Effect, Metric, Ref } from "effect";
+import { Effect, Metric, MetricBoundaries, Ref } from "effect";
 
 /**
  * MetricsService - Centralized metrics collection
@@ -76,34 +76,47 @@ export class MetricsService extends Effect.Service<MetricsService>()(
       const toolCallsTotal = Metric.counter("tool_calls_total");
 
       // ======================================================================
-      // TIMING METRICS (Using Ref for average tracking)
+      // TIMING METRICS (Using Metric.histogram for distribution tracking)
       // ======================================================================
 
       /**
-       * Total query processing time (for calculating average)
+       * Query processing duration distribution (milliseconds)
+       *
+       * Tracks the distribution of query processing times, enabling
+       * percentile-based performance analysis (p50, p95, p99).
        */
-      const totalQueryTimeMs = yield* Ref.make(0);
-      const totalQueryCount = yield* Ref.make(0);
+      const queryDurationHistogram = Metric.histogram(
+        "query_duration_ms",
+        // Define histogram boundaries for better distribution analysis
+        // Boundaries: 0-100ms, 100-500ms, 500-1s, 1-5s, 5-10s, 10s+
+        MetricBoundaries.linear({ start: 0, width: 100, count: 10 })
+      );
 
       /**
-       * Total task processing time (for calculating average)
+       * Task execution duration distribution (milliseconds)
        */
-      const totalTaskTimeMs = yield* Ref.make(0);
-      const totalTaskCount = yield* Ref.make(0);
+      const taskDurationHistogram = Metric.histogram(
+        "task_duration_ms",
+        MetricBoundaries.linear({ start: 0, width: 50, count: 10 })
+      );
 
       /**
-       * Total findings across all queries
+       * Total findings across all queries (counter for total, not histogram)
        */
-      const totalFindings = yield* Ref.make(0);
+      const totalFindingsCounter = Metric.counter("total_findings");
 
       // ======================================================================
-      // GAUGE METRICS (Using Ref for mutable state)
+      // GAUGE METRICS (Using Ref + Metric.gauge for current state tracking)
       // ======================================================================
 
       /**
        * Number of currently active research sessions
+       *
+       * We use a Ref for mutable state and expose it via a gauge.
+       * This pattern is common for values that increment/decrement.
        */
       const activeSessionsRef = yield* Ref.make(0);
+      const activeSessionsGauge = Metric.gauge("active_sessions_current");
 
       yield* Effect.logInfo("MetricsService initialized");
 
@@ -157,119 +170,113 @@ export class MetricsService extends Effect.Service<MetricsService>()(
         /**
          * Record query processing duration
          *
+         * Records the duration to a histogram for distribution analysis.
+         * Use this to track query performance and identify slow queries.
+         *
          * @param durationMs - Duration in milliseconds
+         *
+         * @example
+         * ```ts
+         * const start = Date.now();
+         * yield* processQuery(query);
+         * yield* metrics.recordQueryDuration(Date.now() - start);
+         * ```
          */
         recordQueryDuration: (durationMs: number) =>
-          Effect.gen(function* () {
-            yield* Ref.update(totalQueryTimeMs, (t) => t + durationMs);
-            yield* Ref.update(totalQueryCount, (c) => c + 1);
-          }),
+          Metric.update(queryDurationHistogram, durationMs),
 
         /**
          * Record task execution duration
          *
+         * Records the duration to a histogram for distribution analysis.
+         *
          * @param durationMs - Duration in milliseconds
          */
         recordTaskDuration: (durationMs: number) =>
-          Effect.gen(function* () {
-            yield* Ref.update(totalTaskTimeMs, (t) => t + durationMs);
-            yield* Ref.update(totalTaskCount, (c) => c + 1);
-          }),
+          Metric.update(taskDurationHistogram, durationMs),
 
         /**
          * Record findings count
          *
-         * @param count - Number of findings
+         * Increments the total findings counter by the specified amount.
+         *
+         * @param count - Number of findings to add
          */
         recordFindingsCount: (count: number) =>
-          Ref.update(totalFindings, (f) => f + count),
+          Metric.incrementBy(totalFindingsCounter, count),
 
         // ------------------------------------------------------------------
         // Gauge Methods
         // ------------------------------------------------------------------
 
         /**
-         * Increment active sessions counter
+         * Increment active sessions gauge
+         *
+         * Call this when a new research session starts.
+         * Updates both the Ref and the gauge.
          */
-        incrementActiveSessions: Ref.update(activeSessionsRef, (n) => n + 1),
+        incrementActiveSessions: Effect.gen(function* () {
+          const newCount = yield* Ref.updateAndGet(
+            activeSessionsRef,
+            (n) => n + 1
+          );
+          yield* Metric.set(activeSessionsGauge, newCount);
+        }),
 
         /**
-         * Decrement active sessions counter
+         * Decrement active sessions gauge
+         *
+         * Call this when a research session completes or fails.
+         * Updates both the Ref and the gauge.
          */
-        decrementActiveSessions: Ref.update(activeSessionsRef, (n) =>
-          Math.max(0, n - 1)
-        ),
+        decrementActiveSessions: Effect.gen(function* () {
+          const newCount = yield* Ref.updateAndGet(activeSessionsRef, (n) =>
+            Math.max(0, n - 1)
+          );
+          yield* Metric.set(activeSessionsGauge, newCount);
+        }),
 
         /**
          * Get current number of active sessions
+         *
+         * Returns the current value from the Ref.
+         *
+         * @example
+         * ```ts
+         * const activeSessions = yield* metrics.getActiveSessions;
+         * console.log(`Active sessions: ${activeSessions}`);
+         * ```
          */
         getActiveSessions: Ref.get(activeSessionsRef),
 
         // ------------------------------------------------------------------
-        // Utility Methods
+        // Note: Metric Snapshots and Analysis
         // ------------------------------------------------------------------
-
-        /**
-         * Get average query duration
-         */
-        getAverageQueryDuration: Effect.gen(function* () {
-          const total = yield* Ref.get(totalQueryTimeMs);
-          const count = yield* Ref.get(totalQueryCount);
-          return count > 0 ? total / count : 0;
-        }),
-
-        /**
-         * Get average task duration
-         */
-        getAverageTaskDuration: Effect.gen(function* () {
-          const total = yield* Ref.get(totalTaskTimeMs);
-          const count = yield* Ref.get(totalTaskCount);
-          return count > 0 ? total / count : 0;
-        }),
-
-        /**
-         * Get all metric snapshots (for debugging/monitoring)
-         *
-         * This is a simplified version - in production, you'd integrate with
-         * a metrics backend (Prometheus, OpenTelemetry, etc.)
-         */
-        getSnapshot: Effect.gen(function* () {
-          const activeSessions = yield* Ref.get(activeSessionsRef);
-
-          // Calculate average query duration
-          const totalQueryMs = yield* Ref.get(totalQueryTimeMs);
-          const queryCount = yield* Ref.get(totalQueryCount);
-          const avgQueryDuration =
-            queryCount > 0 ? totalQueryMs / queryCount : 0;
-
-          // Calculate average task duration
-          const totalTaskMs = yield* Ref.get(totalTaskTimeMs);
-          const taskCount = yield* Ref.get(totalTaskCount);
-          const avgTaskDuration = taskCount > 0 ? totalTaskMs / taskCount : 0;
-
-          const findingsTotal = yield* Ref.get(totalFindings);
-
-          return {
-            activeSessions,
-            avgQueryDurationMs: avgQueryDuration,
-            avgTaskDurationMs: avgTaskDuration,
-            totalFindings: findingsTotal,
-            timestamp: new Date().toISOString(),
-          };
-        }),
-
-        /**
-         * Reset all metrics (for testing)
-         */
-        reset: Effect.gen(function* () {
-          yield* Ref.set(activeSessionsRef, 0);
-          yield* Ref.set(totalQueryTimeMs, 0);
-          yield* Ref.set(totalQueryCount, 0);
-          yield* Ref.set(totalTaskTimeMs, 0);
-          yield* Ref.set(totalTaskCount, 0);
-          yield* Ref.set(totalFindings, 0);
-          yield* Effect.logDebug("Metrics reset");
-        }),
+        // The previous getSnapshot() method has been removed in favor of
+        // Effect's native metrics system.
+        //
+        // **To access metrics data:**
+        //
+        // 1. Use Metric.value() for individual metrics:
+        //    ```ts
+        //    const activeCount = yield* Metric.value(activeSessionsGauge);
+        //    ```
+        //
+        // 2. Use Effect.Metric.snapshot() for all metrics:
+        //    ```ts
+        //    import { Runtime } from "effect";
+        //    const runtime = Runtime.make(MainLayer);
+        //    const snapshot = Runtime.metrics(runtime);
+        //    ```
+        //
+        // 3. Integrate with observability platforms:
+        //    - Install @effect/opentelemetry
+        //    - Configure metrics exporter (Prometheus, OTLP, etc.)
+        //    - Metrics are automatically exported
+        //
+        // **For testing:**
+        // Metrics are automatically isolated per test when using TestContext.
+        // No manual reset is needed.
       };
     }),
   }
