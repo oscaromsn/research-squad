@@ -11,7 +11,7 @@
  */
 
 import { Args, Command, Options } from "@effect/cli";
-import { Effect, Option } from "effect";
+import { Console, Effect, Option } from "effect";
 import { BamlClientService } from "../services/BamlClientService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
@@ -68,29 +68,31 @@ export const queryCommand = Command.make(
 
       // Pretty print results if verbose
       if (verbose && session.synthesizedResult) {
-        console.log("\n=== Research Results ===\n");
-        console.log(session.synthesizedResult.answer);
+        yield* Console.log("\n=== Research Results ===\n");
+        yield* Console.log(session.synthesizedResult.answer);
 
-        console.log("\n=== Key Findings ===\n");
-        session.synthesizedResult.key_findings.forEach(
-          (finding: string, i: number) => {
-            console.log(`${i + 1}. ${finding}`);
-          }
-        );
+        yield* Console.log("\n=== Key Findings ===\n");
+        for (const [
+          i,
+          finding,
+        ] of session.synthesizedResult.key_findings.entries()) {
+          yield* Console.log(`${i + 1}. ${finding}`);
+        }
 
-        console.log("\n=== Sources ===\n");
-        session.synthesizedResult.sources_used.forEach(
-          (source: string, i: number) => {
-            console.log(`${i + 1}. ${source}`);
-          }
-        );
+        yield* Console.log("\n=== Sources ===\n");
+        for (const [
+          i,
+          source,
+        ] of session.synthesizedResult.sources_used.entries()) {
+          yield* Console.log(`${i + 1}. ${source}`);
+        }
 
-        console.log(
+        yield* Console.log(
           `\n=== Confidence: ${(session.synthesizedResult.confidence_level * 100).toFixed(1)}% ===\n`
         );
       } else if (!verbose) {
         // Brief output
-        console.log(
+        yield* Console.log(
           session.synthesizedResult?.answer || "Research completed (no result)"
         );
       }
@@ -140,28 +142,28 @@ export const listSessionsCommand = Command.make(
       );
 
       if (sessions.length === 0) {
-        console.log("\nNo sessions found.\n");
+        yield* Console.log("\nNo sessions found.\n");
         return;
       }
 
-      console.log("\n=== Research Sessions ===\n");
+      yield* Console.log("\n=== Research Sessions ===\n");
       for (const session of sessions) {
-        console.log(`Session ID: ${session.sessionId}`);
-        console.log(`Query: ${session.query}`);
-        console.log(`Status: ${session.status}`);
-        console.log(`Created: ${session.createdAt.toString()}`);
-        console.log(`Updated: ${session.updatedAt.toString()}`);
+        yield* Console.log(`Session ID: ${session.sessionId}`);
+        yield* Console.log(`Query: ${session.query}`);
+        yield* Console.log(`Status: ${session.status}`);
+        yield* Console.log(`Created: ${session.createdAt.toString()}`);
+        yield* Console.log(`Updated: ${session.updatedAt.toString()}`);
         if (session.totalDuration) {
-          console.log(
+          yield* Console.log(
             `Duration: ${(session.totalDuration / 1000).toFixed(2)}s`
           );
         }
         if (session.agentFindings.length > 0) {
-          console.log(
+          yield* Console.log(
             `Findings: ${session.agentFindings.length} agent reports`
           );
         }
-        console.log("---");
+        yield* Console.log("---");
       }
     })
 );
@@ -194,17 +196,19 @@ export const validateBamlCommand = Command.make("validate-baml", {}, () =>
       estimatedComplexity: testResult.estimated_complexity,
     });
 
-    console.log("\n✅ BAML client is working correctly\n");
-    console.log(`Test query evaluation:`);
-    console.log(`  Needs research: ${testResult.needs_research}`);
-    console.log(`  Estimated complexity: ${testResult.estimated_complexity}`);
-    console.log(`  Reasoning: ${testResult.reasoning}\n`);
+    yield* Console.log("\n✅ BAML client is working correctly\n");
+    yield* Console.log(`Test query evaluation:`);
+    yield* Console.log(`  Needs research: ${testResult.needs_research}`);
+    yield* Console.log(
+      `  Estimated complexity: ${testResult.estimated_complexity}`
+    );
+    yield* Console.log(`  Reasoning: ${testResult.reasoning}\n`);
   }).pipe(
     Effect.catchAll((error) =>
       Effect.gen(function* () {
         yield* Effect.logError("BAML validation failed", { error });
-        console.error("\n❌ BAML client validation failed\n");
-        console.error(
+        yield* Console.error("\n❌ BAML client validation failed\n");
+        yield* Console.error(
           `Error: ${error instanceof Error ? error.message : String(error)}\n`
         );
         return yield* Effect.die(error);
