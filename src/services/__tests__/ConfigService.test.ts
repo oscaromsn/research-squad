@@ -22,10 +22,12 @@ describe("ConfigService", () => {
 
         // Verify values are Redacted
         assert.strictEqual(typeof Redacted.value(config.braveApiKey), "string");
-        assert.strictEqual(
-          typeof Redacted.value(config.anthropicApiKey),
-          "string"
-        );
+        if (config.anthropicApiKey !== undefined) {
+          assert.strictEqual(
+            typeof Redacted.value(config.anthropicApiKey),
+            "string"
+          );
+        }
       }).pipe(Effect.provide(createTestConfigLayer()))
     );
 
@@ -38,8 +40,11 @@ describe("ConfigService", () => {
         assert.strictEqual(braveKey, "");
 
         // Anthropic key should still be valid
-        const anthropicKey = Redacted.value(config.anthropicApiKey);
-        assert.strictEqual(anthropicKey, "test-anthropic-key");
+        assert.isDefined(config.anthropicApiKey);
+        if (config.anthropicApiKey !== undefined) {
+          const anthropicKey = Redacted.value(config.anthropicApiKey);
+          assert.strictEqual(anthropicKey, "test-anthropic-key");
+        }
       }).pipe(Effect.provide(createEmptyBraveKeyConfigLayer()))
     );
 
@@ -49,14 +54,51 @@ describe("ConfigService", () => {
 
         // Redacted values should not appear in string representation
         const braveKeyStr = String(config.braveApiKey);
-        const anthropicKeyStr = String(config.anthropicApiKey);
 
         // Should contain "Redacted" but not the actual secret
         assert.match(braveKeyStr, /<redacted>/i);
-        assert.match(anthropicKeyStr, /<redacted>/i);
         assert.notMatch(braveKeyStr, /test-brave-key/);
-        assert.notMatch(anthropicKeyStr, /test-anthropic-key/);
+
+        // Check Anthropic key if present
+        if (config.anthropicApiKey !== undefined) {
+          const anthropicKeyStr = String(config.anthropicApiKey);
+          assert.match(anthropicKeyStr, /<redacted>/i);
+          assert.notMatch(anthropicKeyStr, /test-anthropic-key/);
+        }
       }).pipe(Effect.provide(createTestConfigLayer()))
+    );
+
+    it.effect("should succeed with only OpenAI API key", () =>
+      Effect.gen(function* () {
+        const config = yield* ConfigService;
+
+        // Should have OpenAI key but not others
+        assert.isDefined(config.openaiApiKey);
+        assert.isUndefined(config.anthropicApiKey);
+        assert.isUndefined(config.googleApiKey);
+      }).pipe(Effect.provide(createOpenAIOnlyConfigLayer()))
+    );
+
+    it.effect("should succeed with only Google API key", () =>
+      Effect.gen(function* () {
+        const config = yield* ConfigService;
+
+        // Should have Google key but not others
+        assert.isDefined(config.googleApiKey);
+        assert.isUndefined(config.anthropicApiKey);
+        assert.isUndefined(config.openaiApiKey);
+      }).pipe(Effect.provide(createGoogleOnlyConfigLayer()))
+    );
+
+    it.effect("should succeed with multiple LLM API keys", () =>
+      Effect.gen(function* () {
+        const config = yield* ConfigService;
+
+        // Should have all three LLM keys
+        assert.isDefined(config.anthropicApiKey);
+        assert.isDefined(config.openaiApiKey);
+        assert.isDefined(config.googleApiKey);
+      }).pipe(Effect.provide(createAllKeysConfigLayer()))
     );
   });
 });
@@ -76,7 +118,12 @@ function createTestConfigLayer(): Layer.Layer<ConfigService> {
     ConfigService,
     Effect.succeed({
       braveApiKey: Redacted.make("test-brave-key"),
+      exaApiKey: Redacted.make("test-exa-key"),
+      perplexityApiKey: Redacted.make("test-perplexity-key"),
+      tavilyApiKey: Redacted.make("test-tavily-key"),
       anthropicApiKey: Redacted.make("test-anthropic-key"),
+      openaiApiKey: undefined,
+      googleApiKey: undefined,
     } as unknown as ConfigService)
   );
 }
@@ -89,7 +136,66 @@ function createEmptyBraveKeyConfigLayer(): Layer.Layer<ConfigService> {
     ConfigService,
     Effect.succeed({
       braveApiKey: Redacted.make(""), // Empty for mock mode
+      exaApiKey: Redacted.make("test-exa-key"),
+      perplexityApiKey: Redacted.make("test-perplexity-key"),
+      tavilyApiKey: Redacted.make("test-tavily-key"),
       anthropicApiKey: Redacted.make("test-anthropic-key"),
+      openaiApiKey: undefined,
+      googleApiKey: undefined,
+    } as unknown as ConfigService)
+  );
+}
+
+/**
+ * Create a test config layer with only OpenAI API key
+ */
+function createOpenAIOnlyConfigLayer(): Layer.Layer<ConfigService> {
+  return Layer.effect(
+    ConfigService,
+    Effect.succeed({
+      braveApiKey: Redacted.make(""),
+      exaApiKey: Redacted.make(""),
+      perplexityApiKey: Redacted.make(""),
+      tavilyApiKey: Redacted.make(""),
+      anthropicApiKey: undefined,
+      openaiApiKey: Redacted.make("test-openai-key"),
+      googleApiKey: undefined,
+    } as unknown as ConfigService)
+  );
+}
+
+/**
+ * Create a test config layer with only Google API key
+ */
+function createGoogleOnlyConfigLayer(): Layer.Layer<ConfigService> {
+  return Layer.effect(
+    ConfigService,
+    Effect.succeed({
+      braveApiKey: Redacted.make(""),
+      exaApiKey: Redacted.make(""),
+      perplexityApiKey: Redacted.make(""),
+      tavilyApiKey: Redacted.make(""),
+      anthropicApiKey: undefined,
+      openaiApiKey: undefined,
+      googleApiKey: Redacted.make("test-google-key"),
+    } as unknown as ConfigService)
+  );
+}
+
+/**
+ * Create a test config layer with all LLM API keys
+ */
+function createAllKeysConfigLayer(): Layer.Layer<ConfigService> {
+  return Layer.effect(
+    ConfigService,
+    Effect.succeed({
+      braveApiKey: Redacted.make("test-brave-key"),
+      exaApiKey: Redacted.make("test-exa-key"),
+      perplexityApiKey: Redacted.make("test-perplexity-key"),
+      tavilyApiKey: Redacted.make("test-tavily-key"),
+      anthropicApiKey: Redacted.make("test-anthropic-key"),
+      openaiApiKey: Redacted.make("test-openai-key"),
+      googleApiKey: Redacted.make("test-google-key"),
     } as unknown as ConfigService)
   );
 }

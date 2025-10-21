@@ -629,7 +629,12 @@ export const ConfigServiceTest = Layer.effect(
   ConfigService,
   Effect.succeed({
     braveApiKey: Redacted.make("test-brave-api-key"),
+    exaApiKey: Redacted.make("test-exa-api-key"),
+    perplexityApiKey: Redacted.make("test-perplexity-api-key"),
+    tavilyApiKey: Redacted.make("test-tavily-api-key"),
     anthropicApiKey: Redacted.make("test-anthropic-api-key"),
+    openaiApiKey: undefined,
+    googleApiKey: undefined,
   } as unknown as ConfigService)
 );
 
