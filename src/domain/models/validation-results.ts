@@ -6,23 +6,24 @@ import { Schema } from "effect";
 
 /**
  * Individual field validation error
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class ValidationError extends Schema.Class<ValidationError>(
-  "ValidationError"
-)({
+export const ValidationError = Schema.Struct({
   field: Schema.String,
   message: Schema.String,
   code: Schema.String,
   received: Schema.optional(Schema.Unknown),
   expected: Schema.optional(Schema.String),
-}) {}
+});
+export type ValidationError = Schema.Schema.Type<typeof ValidationError>;
 
 /**
  * Result of validating a single tool input
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class ValidationResult extends Schema.Class<ValidationResult>(
-  "ValidationResult"
-)({
+export const ValidationResult = Schema.Struct({
   isValid: Schema.Boolean,
   toolName: Schema.String,
   toolInput: Schema.Record({ key: Schema.String, value: Schema.Unknown }),
@@ -36,24 +37,30 @@ export class ValidationResult extends Schema.Class<ValidationResult>(
       agentName: Schema.optional(Schema.String),
     })
   ),
-}) {}
+});
+export type ValidationResult = Schema.Schema.Type<typeof ValidationResult>;
 
 /**
  * Statistical information about string fields
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class StringStats extends Schema.Class<StringStats>("StringStats")({
+export const StringStats = Schema.Struct({
   count: Schema.Number,
   minLength: Schema.Number,
   maxLength: Schema.Number,
   avgLength: Schema.Number,
   medianLength: Schema.Number,
   samples: Schema.Array(Schema.String),
-}) {}
+});
+export type StringStats = Schema.Schema.Type<typeof StringStats>;
 
 /**
  * Analysis results for a specific tool type
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class ToolAnalysis extends Schema.Class<ToolAnalysis>("ToolAnalysis")({
+export const ToolAnalysis = Schema.Struct({
   toolName: Schema.String,
   totalCalls: Schema.Number,
   validCalls: Schema.Number,
@@ -69,24 +76,28 @@ export class ToolAnalysis extends Schema.Class<ToolAnalysis>("ToolAnalysis")({
     key: Schema.String,
     value: Schema.Record({ key: Schema.String, value: Schema.Number }),
   }), // field name -> type -> count
-}) {}
+});
+export type ToolAnalysis = Schema.Schema.Type<typeof ToolAnalysis>;
 
 /**
  * File-level validation result summary
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class FileResult extends Schema.Class<FileResult>("FileResult")({
+export const FileResult = Schema.Struct({
   filename: Schema.String,
   toolCallCount: Schema.Number,
   validCount: Schema.Number,
   invalidCount: Schema.Number,
-}) {}
+});
+export type FileResult = Schema.Schema.Type<typeof FileResult>;
 
 /**
  * Comprehensive validation summary across all tools and files
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class ValidationSummary extends Schema.Class<ValidationSummary>(
-  "ValidationSummary"
-)({
+export const ValidationSummary = Schema.Struct({
   totalFiles: Schema.Number,
   totalToolCalls: Schema.Number,
   totalValidCalls: Schema.Number,
@@ -99,12 +110,15 @@ export class ValidationSummary extends Schema.Class<ValidationSummary>(
   fileResults: Schema.Array(FileResult),
   executionTime: Schema.Number, // milliseconds
   timestamp: Schema.String,
-}) {}
+});
+export type ValidationSummary = Schema.Schema.Type<typeof ValidationSummary>;
 
 /**
  * HAR file analysis result
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class HarAnalysis extends Schema.Class<HarAnalysis>("HarAnalysis")({
+export const HarAnalysis = Schema.Struct({
   filename: Schema.String,
   totalRequests: Schema.Number,
   claudeApiRequests: Schema.Number,
@@ -112,7 +126,8 @@ export class HarAnalysis extends Schema.Class<HarAnalysis>("HarAnalysis")({
   uniqueUrls: Schema.Array(Schema.String),
   requestsByMethod: Schema.Record({ key: Schema.String, value: Schema.Number }),
   errors: Schema.Array(Schema.String),
-}) {}
+});
+export type HarAnalysis = Schema.Schema.Type<typeof HarAnalysis>;
 
 /**
  * Discrepancy type for cross-validation
@@ -125,19 +140,22 @@ export const DiscrepancyType = Schema.Literal(
 
 /**
  * Individual discrepancy in cross-validation
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class Discrepancy extends Schema.Class<Discrepancy>("Discrepancy")({
+export const Discrepancy = Schema.Struct({
   type: DiscrepancyType,
   toolName: Schema.String,
   description: Schema.String,
-}) {}
+});
+export type Discrepancy = Schema.Schema.Type<typeof Discrepancy>;
 
 /**
  * Cross-validation result between JSON logs and HAR files
+ *
+ * Uses Schema.Struct as this is a plain DTO without methods.
  */
-export class CrossValidationResult extends Schema.Class<CrossValidationResult>(
-  "CrossValidationResult"
-)({
+export const CrossValidationResult = Schema.Struct({
   jsonFile: Schema.String,
   harFile: Schema.String,
   jsonToolCalls: Schema.Number,
@@ -147,7 +165,10 @@ export class CrossValidationResult extends Schema.Class<CrossValidationResult>(
   extraInHar: Schema.Number,
   consistencyRate: Schema.Number, // percentage
   discrepancies: Schema.Array(Discrepancy),
-}) {}
+});
+export type CrossValidationResult = Schema.Schema.Type<
+  typeof CrossValidationResult
+>;
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -155,51 +176,57 @@ export class CrossValidationResult extends Schema.Class<CrossValidationResult>(
 
 /**
  * Create an empty validation result
+ *
+ * Note: No 'new' needed with Schema.Struct - returns plain object
  */
 export function createValidationResult(
   toolName: string,
   toolInput: Record<string, unknown>,
   isValid = false
 ): ValidationResult {
-  return new ValidationResult({
+  return {
     isValid,
     toolName,
     toolInput,
     errors: [],
     warnings: [],
-  });
+  };
 }
 
 /**
  * Create an error validation result
+ *
+ * Note: No 'new' needed with Schema.Struct - returns plain object
  */
 export function createErrorResult(
   toolName: string,
   toolInput: Record<string, unknown>,
   errors: ValidationError[]
 ): ValidationResult {
-  return new ValidationResult({
+  return {
     isValid: false,
     toolName,
     toolInput,
     errors,
     warnings: [],
-  });
+  };
 }
 
 /**
  * Create a successful validation result
+ *
+ * Note: No 'new' needed with Schema.Struct - returns plain object
  */
 export function createSuccessResult(
   toolName: string,
   toolInput: Record<string, unknown>,
   warnings: string[] = []
 ): ValidationResult {
-  return new ValidationResult({
+  return {
     isValid: true,
     toolName,
     toolInput,
     errors: [],
     warnings,
-  });
+  };
 }

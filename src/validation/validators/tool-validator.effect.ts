@@ -14,8 +14,8 @@ import {
 import {
   createErrorResult,
   createSuccessResult,
-  ValidationError as ValidationErrorClass,
-  ValidationResult,
+  type ValidationError,
+  type ValidationResult,
 } from "../../domain/models/validation-results.js";
 
 // ============================================================================
@@ -68,13 +68,13 @@ export const validateToolInputEffect = (
           ? (toolInput as Record<string, unknown>)
           : { _originalValue: toolInput },
         [
-          new ValidationErrorClass({
+          {
             field: "toolName",
             message: `Unknown tool: ${toolName}`,
             code: "invalid_tool_name",
             received: toolName,
             expected: `One of: ${supportedTools.join(", ")}`,
-          }),
+          },
         ]
       );
     }
@@ -97,12 +97,11 @@ export const validateToolInputEffect = (
           ? (toolInput as Record<string, unknown>)
           : { _originalValue: toolInput },
         error.issues.map(
-          (issue) =>
-            new ValidationErrorClass({
-              field: "input",
-              message: issue,
-              code: "validation_error",
-            })
+          (issue): ValidationError => ({
+            field: "input",
+            message: issue,
+            code: "validation_error",
+          })
         )
       );
     }
@@ -121,14 +120,10 @@ export const validateToolInputEffect = (
 
     // Add metadata if provided
     if (metadata) {
-      return new ValidationResult({
-        isValid: result_final.isValid,
-        toolName: result_final.toolName,
-        toolInput: result_final.toolInput,
-        errors: result_final.errors,
-        warnings: result_final.warnings,
+      return {
+        ...result_final,
         metadata,
-      });
+      };
     }
 
     return result_final;
