@@ -75,10 +75,9 @@ export class ConfigService extends Effect.Service<ConfigService>()(
       const braveApiKey = yield* Config.redacted("BRAVE_API_KEY").pipe(
         // Make BRAVE_API_KEY optional (for development without API key)
         Config.option,
-        Effect.map((option) =>
-          option._tag === "Some"
-            ? option.value
-            : Redacted.make("") // Empty string for mock mode
+        Effect.map(
+          (option) =>
+            option._tag === "Some" ? option.value : Redacted.make("") // Empty string for mock mode
         )
       );
 

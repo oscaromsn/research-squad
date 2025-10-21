@@ -5,8 +5,8 @@
  * Uses test doubles (mock Config layers) to validate behavior.
  */
 
-import { Effect, Layer, Redacted } from "effect";
 import { assert, describe, it } from "@effect/vitest";
+import { Effect, Layer, Redacted } from "effect";
 import { ConfigService } from "../ConfigService.js";
 
 describe("ConfigService", () => {
