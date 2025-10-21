@@ -1,4 +1,4 @@
-import { Data, type ParseResult } from "effect";
+import { Data, type ParseResult, Schema } from "effect";
 
 // ============================================================================
 // BAML-RELATED ERRORS
@@ -288,6 +288,50 @@ export type ResearchError =
   | ContentValidationError;
 
 // ============================================================================
+// ERROR SCHEMA (for pattern matching)
+// ============================================================================
+
+/**
+ * Union schema of all domain errors for type-safe pattern matching
+ *
+ * Use this schema when you have a known error from the Effect error channel
+ * and want to use Match.value for exhaustive pattern matching:
+ *
+ * @example
+ * ```ts
+ * import { Match } from "effect";
+ *
+ * const handleDomainError = (error: ResearchError) =>
+ *   Match.value(error).pipe(
+ *     Match.tag("BamlExecutionError", (e) => Effect.logError(`BAML failed: ${e.functionName}`)),
+ *     Match.tag("OrchestrationError", (e) => Effect.logError(`Orchestration failed in ${e.phase}`)),
+ *     // ... handle all error types
+ *     Match.exhaustive
+ *   )
+ * ```
+ *
+ * **Note:** This schema is NOT suitable for `unknown` error inputs (like in getErrorMessage)
+ * where we need to handle any error type. For those cases, use `instanceof` checks.
+ */
+export const AnyDomainError = Schema.Union(
+  Schema.instanceOf(BamlExecutionError),
+  Schema.instanceOf(BamlParseError),
+  Schema.instanceOf(OrchestrationError),
+  Schema.instanceOf(SubagentExecutionError),
+  Schema.instanceOf(ToolRoutingError),
+  Schema.instanceOf(ToolValidationError),
+  Schema.instanceOf(SessionNotFoundError),
+  Schema.instanceOf(SessionStateError),
+  Schema.instanceOf(ValidationError),
+  Schema.instanceOf(ResearchDecisionValidationError),
+  Schema.instanceOf(ResearchStrategyValidationError),
+  Schema.instanceOf(SubagentTaskValidationError),
+  Schema.instanceOf(AgentFindingValidationError),
+  Schema.instanceOf(SourceValidationError),
+  Schema.instanceOf(ReportQualityValidationError)
+);
+
+// ============================================================================
 // ERROR HELPERS
 // ============================================================================
 
@@ -319,17 +363,31 @@ export const isDefect = (error: unknown): error is BamlParseError => {
 /**
  * Helper to extract error message for logging
  *
- * **NOTE:** This uses instanceof checks instead of Match.value for a specific reason:
- * Match.value requires a known discriminated union type, but this function accepts
- * `unknown` (could be any error, not just our tagged errors). TypeScript cannot
- * narrow `unknown` to our tagged error union without runtime checks first.
+ * **Pattern Rationale - Why `instanceof` instead of `Match.value`:**
  *
- * While Match.value would be more idiomatic for known Effect error unions,
- * instanceof checks are the correct pattern when the input type is `unknown`.
+ * This function accepts `unknown` (could be any error, not just our domain errors).
+ * While `Match.value` with `Match.tag` is the idiomatic Effect pattern for known
+ * discriminated unions, it requires a statically-typed input.
  *
- * **Attempted Migration (2025-10-20):** Tried using Match.value but TypeScript
- * reports "Argument of type 'X' is not assignable to parameter of type 'never'"
- * for all Match.tag calls, confirming this limitation.
+ * **Why Schema-based approach doesn't work here:**
+ * 1. Input type is `unknown` - could be any error from anywhere in the system
+ * 2. Using `Schema.decodeUnknownSync(AnyDomainError)` would throw on non-domain errors
+ * 3. We need to gracefully handle ALL errors, including unexpected ones
+ * 4. The fallback `return String(error)` handles non-domain errors
+ *
+ * **Attempted alternatives (2025-10-20):**
+ * - Schema + Match.value: TypeScript error "not assignable to parameter 'never'"
+ * - This confirms `instanceof` is the correct pattern for `unknown` inputs
+ *
+ * **When to use Match.value instead:**
+ * Use Match.value when the error type is already narrowed to a known union:
+ * ```ts
+ * const handleKnownError = (error: BamlError | ToolError) =>
+ *   Match.value(error).pipe(
+ *     Match.tag("BamlExecutionError", (e) => ...),
+ *     Match.exhaustive
+ *   )
+ * ```
  */
 export const getErrorMessage = (error: unknown): string => {
   if (error instanceof BamlExecutionError) {
