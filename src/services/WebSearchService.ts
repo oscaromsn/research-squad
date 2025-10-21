@@ -1,6 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
 import { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
+import { ConfigService } from "./ConfigService.js";
 
 /**
  * WebSearchResult - Individual search result from Brave API
@@ -32,10 +33,13 @@ export interface WebSearchResult {
 export class WebSearchService extends Effect.Service<WebSearchService>()(
   "app/WebSearchService",
   {
+    dependencies: [ConfigService.Default],
     effect: Effect.gen(function* () {
-      // Get API key from environment
-      // In production, this would come from a Config service
-      const apiKey = process.env.BRAVE_API_KEY;
+      // Get configuration from ConfigService
+      const config = yield* ConfigService;
+
+      // Extract API key from Redacted type
+      const apiKey = Redacted.value(config.braveApiKey);
 
       // Log warning if API key is not configured (will use mock data)
       if (!apiKey) {

@@ -28,6 +28,7 @@
 import { Layer } from "effect";
 import { MetricsService } from "../infrastructure/metrics.js";
 import { BamlClientService } from "../services/BamlClientService.js";
+import { ConfigService } from "../services/ConfigService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
 import { ToolRouterService } from "../services/ToolRouterService.js";
@@ -39,8 +40,14 @@ import { WebSearchService } from "../services/WebSearchService.js";
 // ============================================================================
 
 /**
+ * Configuration layer - Application settings and secrets
+ * Must be provided first as other services depend on it
+ */
+const ConfigLayer = ConfigService.Default;
+
+/**
  * Web services layer - External HTTP-based tools
- * These services have no internal dependencies
+ * WebSearchService depends on ConfigService for API keys
  */
 const WebServicesLayer = Layer.mergeAll(
   WebSearchService.Default,
@@ -85,16 +92,18 @@ const OrchestrationLayer = MultiAgentOrchestratorService.Default;
  * MainLayer - Complete application dependency graph
  *
  * Composes all services in the correct dependency order:
- * 1. WebServices (no dependencies)
- * 2. ToolRouting (depends on WebServices)
- * 3. Session (no dependencies)
- * 4. BAML (no dependencies)
- * 5. Infrastructure (no dependencies - observability/metrics)
- * 6. Orchestration (depends on ToolRouting, Session, BAML)
+ * 1. Config (no dependencies - loaded from environment)
+ * 2. WebServices (depends on Config for API keys)
+ * 3. ToolRouting (depends on WebServices)
+ * 4. Session (no dependencies)
+ * 5. BAML (no dependencies)
+ * 6. Infrastructure (no dependencies - observability/metrics)
+ * 7. Orchestration (depends on ToolRouting, Session, BAML)
  *
  * This layer should be provided ONCE at the application entry point.
  */
 export const MainLayer = Layer.mergeAll(
+  ConfigLayer,
   WebServicesLayer,
   ToolRoutingLayer,
   SessionLayer,
@@ -146,6 +155,7 @@ export const MainLayer = Layer.mergeAll(
  * ```
  */
 export type AppServices =
+  | ConfigService
   | MultiAgentOrchestratorService
   | BamlClientService
   | SessionManagerService

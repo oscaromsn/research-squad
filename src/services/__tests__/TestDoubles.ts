@@ -8,7 +8,7 @@
  * with in-memory state and predictable behavior.
  */
 
-import { Chunk, DateTime, Effect, HashMap, Layer, Ref } from "effect";
+import { Chunk, DateTime, Effect, HashMap, Layer, Redacted, Ref } from "effect";
 import type {
   AgentFinding,
   ResearchDecision,
@@ -35,6 +35,7 @@ import type {
   WebSearchInput,
 } from "../../domain/models/tool-inputs.js";
 import { BamlClientService } from "../BamlClientService.js";
+import { ConfigService } from "../ConfigService.js";
 import {
   calculateAverageConfidence,
   DEFAULT_OPTIONS,
@@ -616,6 +617,23 @@ export const SessionManagerServiceTest = Layer.effect(
 );
 
 // ============================================================================
+// CONFIGURATION TEST DOUBLE
+// ============================================================================
+
+/**
+ * ConfigServiceTest - Test configuration with mock API keys
+ *
+ * Provides test API keys for isolated testing without real credentials.
+ */
+export const ConfigServiceTest = Layer.effect(
+  ConfigService,
+  Effect.succeed({
+    braveApiKey: Redacted.make("test-brave-api-key"),
+    anthropicApiKey: Redacted.make("test-anthropic-api-key"),
+  } as unknown as ConfigService)
+);
+
+// ============================================================================
 // TOOL SERVICES TEST DOUBLES
 // ============================================================================
 
@@ -970,6 +988,7 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
  * ```
  */
 export const TestAppLayer = Layer.mergeAll(
+  ConfigServiceTest,
   BamlClientServiceTest(),
   SessionManagerServiceTest,
   ToolRouterServiceTest,
@@ -990,17 +1009,9 @@ export const TestAppLayer = Layer.mergeAll(
  * });
  * ```
  */
-export const TestAppLayerWithConfig = (
-  config: Partial<TestDoublesConfig>
-): Layer.Layer<
-  | BamlClientService
-  | SessionManagerService
-  | ToolRouterService
-  | WebSearchService
-  | WebFetchService
-  | MultiAgentOrchestratorService
-> =>
+export const TestAppLayerWithConfig = (config: Partial<TestDoublesConfig>) =>
   Layer.mergeAll(
+    ConfigServiceTest,
     BamlClientServiceTest({ ...defaultTestConfig, ...config }),
     SessionManagerServiceTest,
     ToolRouterServiceTest,
