@@ -3,6 +3,17 @@
  *
  * Tests the complete research pipeline using Effect's testing framework
  * with in-memory test doubles for all dependencies.
+ *
+ * Note: These tests use test doubles (TestAppLayer) and should complete within
+ * the default 10s timeout. If you add tests with real API calls, use per-test
+ * timeouts:
+ *
+ * @example
+ * ```ts
+ * it.effect("slow API test", () => Effect.gen(function* () {
+ *   // test logic
+ * }), { timeout: 60000 }) // 60s timeout for this specific test
+ * ```
  */
 
 import { assert, describe, it } from "@effect/vitest";

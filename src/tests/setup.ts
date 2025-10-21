@@ -1,8 +1,9 @@
 // Vitest setup file for BAML research system tests
 import { vi } from "vitest";
 
-// Increase timeout for integration tests that make LLM calls
-vi.setConfig({ testTimeout: 60000 });
+// Note: Default test timeout is 10s (configured in vitest.config.ts)
+// For slow integration tests, use per-test timeouts with @effect/vitest:
+//   it.effect("slow test", () => ..., { timeout: 60000 })
 
 // Mock environment variables for testing
 process.env.NODE_ENV = "test";
