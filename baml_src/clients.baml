@@ -9,7 +9,7 @@ client<llm> CustomGPT4o {
 }
 
 client<llm> CustomGPT5Mini {
-  provider openai
+  provider openai-responses
   retry_policy Exponential
   options {
     model "gpt-5-nano"
