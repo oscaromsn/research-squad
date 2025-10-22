@@ -622,9 +622,12 @@ export const SessionManagerServiceTest = Layer.effect(
           };
         }),
 
-      // Minimal stub for streaming in tests (no real-time updates needed here)
+      // Minimal stubs for streaming in tests (no real-time updates needed here)
       getSessionStatusStream: (_sessionId: SessionId) =>
         Stream.fromIterable<SessionStatus>([]),
+      publishAgentProgress: (_sid, _event) => Effect.void,
+      getAgentProgressStream: (_sid: SessionId) =>
+        Stream.fromIterable<any>([]),
     } satisfies SessionManagerContract as unknown as SessionManagerService;
   })
 );

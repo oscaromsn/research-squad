@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 
+// Early env setup (must be imported before any other module).
+import "./bootstrap/env.js";
+
 /**
  * Research Squad Main Entry Point
  *
@@ -18,7 +21,7 @@
 
 import { Command } from "@effect/cli";
 import { NodeContext, NodeRuntime } from "@effect/platform-node";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Logger, LogLevel } from "effect";
 import { cli } from "./cli/commands.js";
 import { MainLayer } from "./layers/AppLayer.js";
 
@@ -37,7 +40,7 @@ const run = Command.run(cli, {
 // Using slice(2) can break subcommand parsing in some runtimes (e.g., Bun).
 const main = run(process.argv).pipe(
   // Provide complete application layer (single provide call)
-  Effect.provide(Layer.mergeAll(MainLayer, NodeContext.layer))
+  Effect.provide(Layer.mergeAll(MainLayer, NodeContext.layer, Logger.minimumLogLevel(LogLevel.Error)))
 );
 
 /**
