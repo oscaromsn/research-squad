@@ -28,9 +28,7 @@
 import { Layer } from "effect";
 import { MetricsService } from "../infrastructure/metrics.js";
 import { BamlClientService } from "../services/BamlClientService.js";
-import { BraveSearchServiceLive } from "../services/BraveSearchService.js";
 import { ConfigService } from "../services/ConfigService.js";
-import { ExaSearchServiceLive } from "../services/ExaSearchService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
 import { ToolRouterService } from "../services/ToolRouterService.js";
@@ -45,44 +43,41 @@ import {
 // ============================================================================
 
 /**
- * MainLayer - Hierarchical Composition Pattern (Centralized Dependency Wiring)
+ * MainLayer - Simplified Hierarchical Composition with True Lazy Initialization
  *
- * This layer implements the recommended Effect-TS pattern for dependency composition:
- * - All dependencies are EXPLICIT in service type signatures
- * - Dependency wiring happens HERE at the composition root
- * - The dependency graph is clear and visible
+ * This layer implements the recommended Effect-TS pattern for dependency composition
+ * with **true lazy initialization** using `Layer.unwrapEffect`.
  *
- * **Architecture Benefits:**
- * 1. Explicit Dependency Graph - The entire application architecture is visible here
- * 2. Maximum Testability - Easy to create test layers with different dependencies
- * 3. Type Safety - Compiler catches missing dependencies at the composition root
- * 4. Architectural Alignment - Follows Dependency Inversion and Hexagonal Architecture
- * 5. Easier Debugging - Dependency errors appear here, not hidden in service files
+ * **Key Architectural Improvements:**
+ * 1. ✅ WebSearchServiceLive uses Layer.unwrapEffect for dynamic provider selection
+ * 2. ✅ Only the configured search provider initializes (not all providers)
+ * 3. ✅ Simplified composition - no redundant SearchProvidersLayer
+ * 4. ✅ Clear, explicit dependency graph
+ * 5. ✅ All dependencies satisfied at composition root (type-safe)
  *
  * **Dependency Graph:**
  * ```
- * FoundationLayer (no deps)
+ * FoundationLayer (no dependencies)
  *   ├─ ConfigService
  *   ├─ WebFetchService
  *   ├─ SessionManagerService
  *   ├─ BamlClientService
  *   └─ MetricsService
  *
- * SearchProvidersLayer (needs Config)
- *   ├─ BraveSearchService
- *   └─ ExaSearchService
+ * WebSearchServiceLive (needs ConfigService, selects provider dynamically)
+ *   └─ Provides WebSearchService via Layer.unwrapEffect
+ *   └─ Internally constructs ONLY the selected provider's layer
  *
- * WebSearchLayer (needs Config + Brave + Exa)
- *   └─ WebSearchService (selects provider based on config)
+ * ToolingLayer (needs WebSearchService + WebFetchService)
+ *   └─ ToolRouterService (routes tool calls)
  *
- * ToolingLayer (needs WebSearch + WebFetch)
- *   └─ ToolRouterService
- *
- * CoreAppLayer (needs Tooling + Session + Baml)
- *   └─ MultiAgentOrchestratorService
+ * CoreAppLayer (needs Tooling + Session + Baml + Metrics)
+ *   └─ MultiAgentOrchestrator (coordinates all services)
  * ```
  *
+ * **Critical Pattern:**
  * This layer should be provided ONCE at the application entry point.
+ * Multiple `Effect.provide` calls break memoization and create separate scopes.
  */
 
 // 1. Foundation Layer - Services with no dependencies
@@ -94,37 +89,20 @@ const FoundationLayer = Layer.mergeAll(
   MetricsService.Default
 );
 
-// 2. Search Providers Layer - Depends on ConfigService
-// Both Brave and Exa need ConfigService to read API keys
-const SearchProvidersLayer = Layer.mergeAll(
-  BraveSearchServiceLive,
-  ExaSearchServiceLive
-).pipe(
-  Layer.provideMerge(FoundationLayer) // Provide AND merge ConfigService into output
-);
-
-// 3. WebSearch Layer - Depends on Config + BraveSearchService + ExaSearchService
-// WebSearchService selects which provider to use based on configuration
-const WebSearchLayer = WebSearchServiceLive.pipe(
-  Layer.provideMerge(SearchProvidersLayer) // Satisfies all WebSearchService dependencies
-);
-
-// 4. Tooling Layer - Depends on WebSearchService + WebFetchService
-// ToolRouterService routes tool calls to the appropriate service
+// 2. Tooling Layer - WebSearchService + ToolRouterService
+// WebSearchServiceLive internally handles dynamic provider selection using Layer.unwrapEffect
+// It only requires ConfigService, which is provided by FoundationLayer
 const ToolingLayer = ToolRouterService.Default.pipe(
-  Layer.provideMerge(WebFetchService.Default),
-  Layer.provideMerge(WebSearchLayer)
+  Layer.provideMerge(WebSearchServiceLive),
+  Layer.provideMerge(FoundationLayer)
 );
 
-// 5. Core Application Layer - Depends on Tooling + Session + Baml
-// MultiAgentOrchestrator coordinates all the services
+// 3. Core Application Layer - MultiAgentOrchestrator with all dependencies
 const CoreAppLayer = MultiAgentOrchestratorService.Default.pipe(
-  Layer.provideMerge(SessionManagerService.Default),
-  Layer.provideMerge(BamlClientService.Default),
   Layer.provideMerge(ToolingLayer)
 );
 
-// 6. Final MainLayer - Merge core app with infrastructure services
+// 4. Final MainLayer - Complete application layer composition
 export const MainLayer = Layer.mergeAll(CoreAppLayer, MetricsService.Default);
 
 // Final type: Layer<AllServices, never, never>

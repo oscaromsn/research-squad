@@ -1,9 +1,12 @@
 import { Context, Effect, Layer } from "effect";
 import type { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
-import { BraveSearchService } from "./BraveSearchService.js";
+import {
+  BraveSearchService,
+  BraveSearchServiceLive,
+} from "./BraveSearchService.js";
 import { ConfigService } from "./ConfigService.js";
-import { ExaSearchService } from "./ExaSearchService.js";
+import { ExaSearchService, ExaSearchServiceLive } from "./ExaSearchService.js";
 
 /**
  * WebSearchResult - Individual search result from any search provider
@@ -65,17 +68,39 @@ export const WebSearchService = Context.GenericTag<IWebSearchService>(
 );
 
 /**
- * WebSearchServiceLive - Unified live layer with qualified implementations pattern
+ * WebSearchServiceLive - True lazy initialization using Layer.unwrapEffect
  *
- * This layer implements the idiomatic Effect pattern for dynamic provider selection
- * using qualified service tags. It depends on all possible provider implementations
- * and selects which one to expose based on configuration.
+ * This layer implements the idiomatic Effect pattern for **dynamic layer construction**
+ * based on runtime configuration. Using `Layer.unwrapEffect`, we defer the decision of
+ * which provider layer to build until the outer effect runs with access to ConfigService.
  *
- * **Pattern Benefits:**
- * - Full TypeScript type inference in MainLayer (static output type)
- * - Explicit dependency graph with qualified tags
- * - No Layer.build complexity - simple value-level service selection
- * - Proper resource management via layer composition
+ * **Critical Architectural Pattern:**
+ * `Layer.unwrapEffect` takes an Effect that produces a Layer. The key insight:
+ * 1. The outer Effect acquires ConfigService and reads the provider setting
+ * 2. Based on the config, it returns ONLY the Layer for the selected provider
+ * 3. That inner layer is "unwrapped" and becomes the WebSearchService provider
+ * 4. **Only ONE provider layer is ever constructed** (true lazy initialization!)
+ *
+ * **Adapter Pattern:**
+ * Provider-specific layers (BraveSearchServiceLive, ExaSearchServiceLive) provide
+ * their own qualified tags (BraveSearchService, ExaSearchService). We use an adapter
+ * layer to map the selected provider to the generic WebSearchService tag:
+ *
+ * ```typescript
+ * Layer.effect(WebSearchService, BraveSearchService)
+ *   .pipe(Layer.provide(BraveSearchServiceLive))
+ * ```
+ *
+ * This creates a layer that:
+ * - Provides: WebSearchService tag
+ * - By acquiring: BraveSearchService and returning it as the implementation
+ * - Requires: BraveSearchService in context (satisfied by .provide(BraveSearchServiceLive))
+ *
+ * **Performance Benefits:**
+ * - ✅ Only selected provider initializes (not all providers)
+ * - ✅ No wasted API connections or resources
+ * - ✅ Clean, accurate logs (no warnings from unused providers)
+ * - ✅ Faster startup time
  *
  * **Supported Providers:**
  * - `"brave"` - Brave Search API
@@ -85,42 +110,46 @@ export const WebSearchService = Context.GenericTag<IWebSearchService>(
  *
  * @example
  * ```ts
- * // In AppLayer.ts
- * export const MainLayer = Layer.mergeAll(
- *   WebSearchServiceLive, // Provides WebSearchService
- *   // ... other services
+ * // In AppLayer.ts - WebSearchServiceLive requires only ConfigService
+ * const ToolingLayer = ToolRouterService.Default.pipe(
+ *   Layer.provideMerge(WebSearchServiceLive)
  * );
  * ```
  */
-export const WebSearchServiceLive = Layer.effect(
-  WebSearchService,
+export const WebSearchServiceLive = Layer.unwrapEffect(
   Effect.gen(function* () {
-    // 1. Depend on all possible implementations via their qualified tags and config
+    // Acquire ConfigService to determine which provider to use
     const config = yield* ConfigService;
-    const brave = yield* BraveSearchService;
-    const exa = yield* ExaSearchService;
 
     yield* Effect.logInfo(
-      `WebSearchService selecting provider: ${config.searchProvider}`
+      `WebSearchService: Dynamically constructing ${config.searchProvider} provider`
     );
 
-    // 2. Select and return the concrete implementation object based on the config
+    // Return ONLY the layer for the selected provider
+    // Each case returns a Layer<WebSearchService, never, never> (fully self-contained)
     switch (config.searchProvider) {
       case "brave":
-        return brave;
+        // Adapter: BraveSearchService → WebSearchService
+        // Layer.effect(tag, serviceTag) acquires serviceTag and provides it as tag
+        return Layer.effect(WebSearchService, BraveSearchService).pipe(
+          Layer.provide(BraveSearchServiceLive)
+        );
 
       case "exa":
-        return exa;
+        // Adapter: ExaSearchService → WebSearchService
+        return Layer.effect(WebSearchService, ExaSearchService).pipe(
+          Layer.provide(ExaSearchServiceLive)
+        );
 
       case "tavily":
-        return yield* Effect.die(
+        return Layer.die(
           new Error(
             'Tavily search provider is not yet implemented. Please use "brave" or "exa".'
           )
         );
 
       case "perplexity":
-        return yield* Effect.die(
+        return Layer.die(
           new Error(
             'Perplexity search provider is not yet implemented. Please use "brave" or "exa".'
           )
@@ -129,11 +158,10 @@ export const WebSearchServiceLive = Layer.effect(
       default: {
         // TypeScript exhaustiveness check
         const _exhaustive: never = config.searchProvider;
-        return yield* Effect.die(
-          new Error(`Unknown search provider: ${_exhaustive}`)
-        );
+        return Layer.die(new Error(`Unknown search provider: ${_exhaustive}`));
       }
     }
   })
 );
-// Dependencies declared in type: Layer<WebSearchService, never, ConfigService | BraveSearchService | ExaSearchService>
+// Type: Layer<WebSearchService, never, ConfigService>
+// Only ConfigService is required - provider selection is internal!

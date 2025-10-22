@@ -16,6 +16,7 @@ import { WebFetchService } from "./WebFetchService.js";
 import {
   type IWebSearchService,
   WebSearchService,
+  WebSearchServiceLive,
 } from "./WebSearchService.js";
 
 /**
@@ -57,13 +58,20 @@ export interface ToolMetadata {
 export class ToolRouterService extends Effect.Service<ToolRouterService>()(
   "app/ToolRouterService",
   {
-    // Declare dependencies
-    // Note: WebSearchService dependency is inferred from yield*, not declared here
-    dependencies: [WebFetchService.Default],
+    /**
+     * Declare ALL service dependencies
+     *
+     * CRITICAL: Effect best practice mandates that ALL services yielded in the
+     * effect block MUST be explicitly declared in the dependencies array.
+     *
+     * The dependencies array is the single source of truth for what this service
+     * requires, enabling proper layer composition and type-safe dependency injection.
+     */
+    dependencies: [WebFetchService.Default, WebSearchServiceLive],
     effect: Effect.gen(function* () {
       // Acquire dependencies during layer construction
-      const webSearch = yield* WebSearchService; // Dependency inferred automatically
-      const webFetch = yield* WebFetchService; // Dependency declared above
+      const webSearch = yield* WebSearchService; // ✅ Now declared in dependencies
+      const webFetch = yield* WebFetchService; // ✅ Declared in dependencies
 
       // Define tool metadata registry
       const toolMetadata: ReadonlyArray<ToolMetadata> = [
