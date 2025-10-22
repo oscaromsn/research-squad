@@ -27,6 +27,7 @@
 
 import { Layer } from "effect";
 import { MetricsService } from "../infrastructure/metrics.js";
+import { ResearchLogService } from "../infrastructure/ResearchLogService.js";
 import { BamlClientService } from "../services/BamlClientService.js";
 import { ConfigService } from "../services/ConfigService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
@@ -80,11 +81,16 @@ import {
  * Multiple `Effect.provide` calls break memoization and create separate scopes.
  */
 
-// 1. Foundation Layer - Services with no dependencies
+// 1. Foundation Layer - Services with explicit dependency provisioning
+// SessionManager depends on ResearchLogService for logging.
+const SessionLayer = SessionManagerService.Default.pipe(
+  Layer.provideMerge(ResearchLogService.Default)
+);
+
 const FoundationLayer = Layer.mergeAll(
   ConfigService.Default,
   WebFetchService.Default,
-  SessionManagerService.Default,
+  SessionLayer,
   BamlClientService.Default,
   MetricsService.Default
 );
@@ -162,4 +168,5 @@ export type AppServices =
   | ToolRouterService
   | IWebSearchService
   | WebFetchService
-  | MetricsService;
+  | MetricsService
+  | ResearchLogService;
