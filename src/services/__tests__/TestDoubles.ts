@@ -8,7 +8,16 @@
  * with in-memory state and predictable behavior.
  */
 
-import { Chunk, DateTime, Effect, HashMap, Layer, Redacted, Ref, Stream } from "effect";
+import {
+  Chunk,
+  DateTime,
+  Effect,
+  HashMap,
+  Layer,
+  Redacted,
+  Ref,
+  Stream,
+} from "effect";
 import type {
   AgentFinding,
   ResearchDecision,
@@ -970,7 +979,10 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
         queryText: string,
         context = "",
         options: Partial<OrchestrationOptions> = {}
-      ): Effect.Effect<ResearchSession, OrchestrationError | BamlExecutionError> =>
+      ): Effect.Effect<
+        ResearchSession,
+        OrchestrationError | BamlExecutionError
+      > =>
         Effect.gen(function* () {
           const opts = { ...DEFAULT_OPTIONS, ...options };
           const currentDate = new Date().toISOString();
@@ -985,7 +997,10 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
             );
           }
 
-          const session = yield* sessionManager.createSession(queryText, context);
+          const session = yield* sessionManager.createSession(
+            queryText,
+            context
+          );
           const sessionId = session.sessionId;
 
           const run = Effect.gen(function* () {
@@ -1012,7 +1027,10 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
             );
             const capped = {
               ...strategy,
-              subagent_count: Math.min(strategy.subagent_count, opts.maxParallelSubagents),
+              subagent_count: Math.min(
+                strategy.subagent_count,
+                opts.maxParallelSubagents
+              ),
             };
             yield* sessionManager.updateSessionStrategy(sessionId, capped);
             const tasks = yield* baml.generateSubagentTasks(
@@ -1031,7 +1049,10 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
               currentDate,
               opts.maxParallelSubagents
             );
-            yield* sessionManager.updateSessionStatus(sessionId, "synthesizing");
+            yield* sessionManager.updateSessionStatus(
+              sessionId,
+              "synthesizing"
+            );
             const report = yield* baml.synthesizeFindings(
               findings,
               capped,

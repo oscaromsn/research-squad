@@ -6,15 +6,15 @@
  * updates. Uses Effect-TS patterns for typed errors, streaming, and loop control.
  */
 
-import { Console, Effect, Match, Stream, Data } from "effect";
 import { Prompt } from "@effect/cli";
 import chalk from "chalk";
-import { BamlClientService } from "../services/BamlClientService.js";
-import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
-import { SessionManagerService } from "../services/SessionManagerService.js";
+import { Console, Data, Effect, Match, Stream } from "effect";
 import type { ResearchDecision } from "../../baml_client/types.js";
 import type { SessionStatus } from "../domain/models/session.js";
 import { withSessionContext } from "../infrastructure/logger.js";
+import { BamlClientService } from "../services/BamlClientService.js";
+import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
+import { SessionManagerService } from "../services/SessionManagerService.js";
 
 /**
  * Typed error used for graceful exit from the REPL loop
@@ -70,9 +70,15 @@ export function handleStatusUpdate(status: SessionStatus): Effect.Effect<void> {
         chalk.magenta("📝 Synthesizing findings into a comprehensive report...")
       )
     ),
-    Match.when("completed", () => Console.log(chalk.green("✅ Research complete."))),
-    Match.when("failed", () => Console.log(chalk.red("❌ Research pipeline failed."))),
-    Match.orElse(() => Effect.logWarning(`Unknown status encountered: ${status}`))
+    Match.when("completed", () =>
+      Console.log(chalk.green("✅ Research complete."))
+    ),
+    Match.when("failed", () =>
+      Console.log(chalk.red("❌ Research pipeline failed."))
+    ),
+    Match.orElse(() =>
+      Effect.logWarning(`Unknown status encountered: ${status}`)
+    )
   );
 }
 
@@ -92,7 +98,10 @@ const handleResearchDecision = (
     const sessionManager = yield* SessionManagerService;
 
     // Clarification branch
-    if (decision.requires_clarification && decision.suggested_clarifications.length > 0) {
+    if (
+      decision.requires_clarification &&
+      decision.suggested_clarifications.length > 0
+    ) {
       yield* Console.log(
         chalk.yellow(`\n⚠️  Clarification Needed: ${decision.reasoning}\n`)
       );
@@ -115,8 +124,13 @@ const handleResearchDecision = (
       );
 
       // Launch async pipeline and stream status updates
-      const session = yield* orchestrator.startStreamingQuery(query, conversationContext);
-      const statusStream = sessionManager.getSessionStatusStream(session.sessionId);
+      const session = yield* orchestrator.startStreamingQuery(
+        query,
+        conversationContext
+      );
+      const statusStream = sessionManager.getSessionStatusStream(
+        session.sessionId
+      );
 
       // Tap all updates for UX and stop when terminal status is seen
       yield* statusStream.pipe(
@@ -128,9 +142,15 @@ const handleResearchDecision = (
 
       // Fetch final session from history (completed/failed)
       const history = yield* sessionManager.getSessionHistory();
-      const finalSession = history.find((s) => s.sessionId === session.sessionId);
+      const finalSession = history.find(
+        (s) => s.sessionId === session.sessionId
+      );
 
-      if (finalSession && finalSession.status === "completed" && finalSession.synthesizedResult) {
+      if (
+        finalSession &&
+        finalSession.status === "completed" &&
+        finalSession.synthesizedResult
+      ) {
         yield* Console.log(chalk.bold.green("\n" + "=".repeat(70)));
         yield* Console.log(chalk.bold.green("RESEARCH REPORT"));
         yield* Console.log(chalk.bold.green("=".repeat(70) + "\n"));
@@ -146,7 +166,8 @@ const handleResearchDecision = (
       } else if (finalSession && finalSession.status === "failed") {
         const errorMsg = finalSession.errorMessage || "Unknown error";
         yield* Console.log(
-          chalk.red(`\n❌ Research Failed\n`) + chalk.gray(`Reason: ${errorMsg}\n`)
+          chalk.red(`\n❌ Research Failed\n`) +
+            chalk.gray(`Reason: ${errorMsg}\n`)
         );
         return `Research failed: ${errorMsg}`;
       } else {
@@ -175,7 +196,9 @@ export const runRepl = Effect.gen(function* () {
   );
   yield* Console.log(chalk.bold.blue("=".repeat(70)));
   yield* Console.log(
-    chalk.gray("\nAsk complex research questions and get comprehensive, AI-powered answers.")
+    chalk.gray(
+      "\nAsk complex research questions and get comprehensive, AI-powered answers."
+    )
   );
   yield* Console.log(chalk.gray('Type "exit" to quit.\n'));
 
@@ -211,7 +234,11 @@ export const runRepl = Effect.gen(function* () {
   yield* Effect.forever(singleTurn).pipe(
     Effect.catchAll((err) =>
       Effect.gen(function* () {
-        if (typeof err === "object" && err && (err as any)._tag === "UserExit") {
+        if (
+          typeof err === "object" &&
+          err &&
+          (err as any)._tag === "UserExit"
+        ) {
           yield* Console.log(chalk.blue("\n" + "=".repeat(70)));
           yield* Console.log(
             chalk.blue("  👋 Thank you for using Research Squad!")

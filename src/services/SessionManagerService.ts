@@ -5,8 +5,8 @@ import {
   HashMap,
   Option,
   Ref,
-  SubscriptionRef,
   Stream,
+  SubscriptionRef,
 } from "effect";
 import type {
   AgentFinding,
@@ -179,7 +179,10 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
 
       // Reactive status refs for streaming updates per session
       const statusRefs = yield* Ref.make(
-        HashMap.empty<SessionId, SubscriptionRef.SubscriptionRef<SessionStatus>>()
+        HashMap.empty<
+          SessionId,
+          SubscriptionRef.SubscriptionRef<SessionStatus>
+        >()
       );
 
       yield* Effect.logInfo("SessionManager initialized with Ref-based state");
@@ -219,9 +222,8 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             const statusRef = yield* SubscriptionRef.make<SessionStatus>(
               session.status
             );
-            yield* Ref.update(
-              statusRefs,
-              (refs) => HashMap.set(refs, session.sessionId, statusRef)
+            yield* Ref.update(statusRefs, (refs) =>
+              HashMap.set(refs, session.sessionId, statusRef)
             );
 
             yield* Effect.logInfo(

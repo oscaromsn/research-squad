@@ -500,7 +500,10 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
           queryText: string,
           context = "",
           options: Partial<OrchestrationOptions> = {}
-        ): Effect.Effect<ResearchSession, OrchestrationError | BamlExecutionError> =>
+        ): Effect.Effect<
+          ResearchSession,
+          OrchestrationError | BamlExecutionError
+        > =>
           Effect.gen(function* () {
             const opts = { ...DEFAULT_OPTIONS, ...options };
             const currentDate = new Date().toISOString();
@@ -516,7 +519,10 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
             }
 
             // Create session immediately and launch the pipeline in a scoped fiber
-            const session = yield* sessionManager.createSession(queryText, context);
+            const session = yield* sessionManager.createSession(
+              queryText,
+              context
+            );
             const sessionId = session.sessionId;
 
             const runPipeline = Effect.gen(function* () {
@@ -598,12 +604,15 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
                   );
                 })
               ),
-              Effect.withSpan("MultiAgentOrchestratorService.startStreamingQuery", {
-                attributes: {
-                  query: queryText.slice(0, 100),
-                  sessionId: sessionId as string,
-                },
-              })
+              Effect.withSpan(
+                "MultiAgentOrchestratorService.startStreamingQuery",
+                {
+                  attributes: {
+                    query: queryText.slice(0, 100),
+                    sessionId: sessionId as string,
+                  },
+                }
+              )
             );
 
             // Run in background (daemon fiber, no Scope requirement for callers)
