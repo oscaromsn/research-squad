@@ -13,7 +13,10 @@ import {
 } from "../domain/models/tool-inputs.js";
 import { parseSchema } from "../domain/schema-utils.js";
 import { WebFetchService } from "./WebFetchService.js";
-import { WebSearchService } from "./WebSearchService.js";
+import {
+  type IWebSearchService,
+  WebSearchService,
+} from "./WebSearchService.js";
 
 /**
  * Tool metadata for agent introspection
@@ -54,17 +57,20 @@ export interface ToolMetadata {
 export class ToolRouterService extends Effect.Service<ToolRouterService>()(
   "app/ToolRouterService",
   {
-    dependencies: [WebSearchService.Default, WebFetchService.Default],
+    // Declare dependencies
+    // Note: WebSearchService dependency is inferred from yield*, not declared here
+    dependencies: [WebFetchService.Default],
     effect: Effect.gen(function* () {
       // Acquire dependencies during layer construction
-      const webSearch = yield* WebSearchService;
-      const webFetch = yield* WebFetchService;
+      const webSearch = yield* WebSearchService; // Dependency inferred automatically
+      const webFetch = yield* WebFetchService; // Dependency declared above
 
       // Define tool metadata registry
       const toolMetadata: ReadonlyArray<ToolMetadata> = [
         {
           name: "web_search",
-          description: "Search the web using Brave Search API",
+          description:
+            "Search the web using configured search provider (Brave, Exa, Tavily, or Perplexity)",
           requiresAuth: false,
           category: "web",
         },
@@ -238,7 +244,7 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
  * Handle web_search tool calls
  */
 function handleWebSearch(
-  webSearch: WebSearchService,
+  webSearch: IWebSearchService,
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {

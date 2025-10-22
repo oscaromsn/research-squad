@@ -28,12 +28,24 @@
 import { Config, Effect, Redacted } from "effect";
 
 /**
+ * Valid search provider options
+ */
+export type SearchProvider = "brave" | "exa" | "tavily" | "perplexity";
+
+/**
  * Application configuration schema
  *
  * Defines all configuration values needed by the application.
  * Secrets (API keys) are typed as `Redacted` to prevent leaking in logs.
  */
 export interface AppConfig {
+  /**
+   * Search provider to use for web searches
+   * Defaults to "exa"
+   * @see SEARCH_PROVIDER environment variable
+   */
+  readonly searchProvider: SearchProvider;
+
   /**
    * Brave Search API key (optional, for development without API key)
    * @see https://brave.com/search/api/
@@ -85,6 +97,9 @@ export interface AppConfig {
  *
  * **Environment Variables:**
  *
+ * Search Provider Configuration:
+ * - `SEARCH_PROVIDER` - Which search provider to use: "brave" | "exa" | "tavily" | "perplexity" (default: "exa")
+ *
  * Search Provider API Keys (all optional, fall back to empty string for mock mode):
  * - `BRAVE_API_KEY` - Brave Search API key
  * - `EXA_API_KEY` - Exa Search API key
@@ -112,6 +127,28 @@ export class ConfigService extends Effect.Service<ConfigService>()(
   "app/ConfigService",
   {
     effect: Effect.gen(function* () {
+      // Load search provider selection (defaults to "exa")
+      const searchProvider = yield* Config.string("SEARCH_PROVIDER")
+        .pipe(Config.withDefault("exa"))
+        .pipe(
+          Effect.flatMap((value) => {
+            const validProviders: SearchProvider[] = [
+              "brave",
+              "exa",
+              "tavily",
+              "perplexity",
+            ];
+            if (!validProviders.includes(value as SearchProvider)) {
+              return Effect.fail(
+                new Error(
+                  `Invalid SEARCH_PROVIDER: "${value}". Must be one of: ${validProviders.join(", ")}`
+                )
+              );
+            }
+            return Effect.succeed(value as SearchProvider);
+          })
+        );
+
       // Load search provider API keys (all optional for development)
       // Config.redacted prevents the value from appearing in logs/traces
       const braveApiKey = yield* Config.redacted("BRAVE_API_KEY").pipe(
@@ -192,10 +229,11 @@ export class ConfigService extends Effect.Service<ConfigService>()(
       if (googleApiKey !== undefined) configuredKeys.push("GOOGLE_API_KEY");
 
       yield* Effect.logInfo(
-        `ConfigService initialized with: ${configuredKeys.join(", ")}`
+        `ConfigService initialized with: ${configuredKeys.join(", ")} | Search provider: ${searchProvider}`
       );
 
       return {
+        searchProvider,
         braveApiKey,
         exaApiKey,
         perplexityApiKey,

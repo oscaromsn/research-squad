@@ -1,10 +1,15 @@
-import { Effect, Redacted } from "effect";
-import { ToolRoutingError } from "../domain/errors.js";
+import { Context, Effect, Layer } from "effect";
+import type { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
+import { BraveSearchService } from "./BraveSearchService.js";
 import { ConfigService } from "./ConfigService.js";
+import { ExaSearchService } from "./ExaSearchService.js";
 
 /**
- * WebSearchResult - Individual search result from Brave API
+ * WebSearchResult - Individual search result from any search provider
+ *
+ * This is a provider-agnostic domain model that all search providers
+ * must transform their responses into.
  */
 export interface WebSearchResult {
   readonly title: string;
@@ -14,10 +19,10 @@ export interface WebSearchResult {
 }
 
 /**
- * WebSearchService - Brave Search API integration
+ * IWebSearchService - Abstract interface for web search providers
  *
- * Provides web search capabilities using Brave Search API.
- * Handles API authentication, rate limiting, and error recovery.
+ * Defines the contract that all search providers (Brave, Exa, Tavily, Perplexity)
+ * must implement. This enables dependency injection and provider swapping.
  *
  * @example
  * ```ts
@@ -30,141 +35,105 @@ export interface WebSearchResult {
  * });
  * ```
  */
-export class WebSearchService extends Effect.Service<WebSearchService>()(
-  "app/WebSearchService",
-  {
-    dependencies: [ConfigService.Default],
-    effect: Effect.gen(function* () {
-      // Get configuration from ConfigService
-      const config = yield* ConfigService;
+export interface IWebSearchService {
+  /**
+   * Search the web using the configured search provider
+   *
+   * @param input - Validated search input
+   * @returns Array of search results
+   *
+   * @example
+   * ```ts
+   * const results = yield* webSearch.search(
+   *   new WebSearchInput({ query: "TypeScript patterns" })
+   * );
+   * ```
+   */
+  readonly search: (
+    input: WebSearchInput
+  ) => Effect.Effect<ReadonlyArray<WebSearchResult>, ToolRoutingError>;
+}
 
-      // Extract API key from Redacted type
-      const apiKey = Redacted.value(config.braveApiKey);
+/**
+ * WebSearchService - Service tag for dependency injection
+ *
+ * This tag is used to request the web search service from the Effect context.
+ * The actual implementation (Brave, Exa, etc.) is provided via Layer composition.
+ */
+export const WebSearchService = Context.GenericTag<IWebSearchService>(
+  "app/WebSearchService"
+);
 
-      // Log warning if API key is not configured (will use mock data)
-      if (!apiKey) {
-        yield* Effect.logWarning(
-          "BRAVE_API_KEY not configured - using mock search results"
+/**
+ * WebSearchServiceLive - Unified live layer with qualified implementations pattern
+ *
+ * This layer implements the idiomatic Effect pattern for dynamic provider selection
+ * using qualified service tags. It depends on all possible provider implementations
+ * and selects which one to expose based on configuration.
+ *
+ * **Pattern Benefits:**
+ * - Full TypeScript type inference in MainLayer (static output type)
+ * - Explicit dependency graph with qualified tags
+ * - No Layer.build complexity - simple value-level service selection
+ * - Proper resource management via layer composition
+ *
+ * **Supported Providers:**
+ * - `"brave"` - Brave Search API
+ * - `"exa"` - Exa Search API (default)
+ * - `"tavily"` - Tavily Search API (not yet implemented)
+ * - `"perplexity"` - Perplexity API (not yet implemented)
+ *
+ * @example
+ * ```ts
+ * // In AppLayer.ts
+ * export const MainLayer = Layer.mergeAll(
+ *   WebSearchServiceLive, // Provides WebSearchService
+ *   // ... other services
+ * );
+ * ```
+ */
+export const WebSearchServiceLive = Layer.effect(
+  WebSearchService,
+  Effect.gen(function* () {
+    // 1. Depend on all possible implementations via their qualified tags and config
+    const config = yield* ConfigService;
+    const brave = yield* BraveSearchService;
+    const exa = yield* ExaSearchService;
+
+    yield* Effect.logInfo(
+      `WebSearchService selecting provider: ${config.searchProvider}`
+    );
+
+    // 2. Select and return the concrete implementation object based on the config
+    switch (config.searchProvider) {
+      case "brave":
+        return brave;
+
+      case "exa":
+        return exa;
+
+      case "tavily":
+        return yield* Effect.die(
+          new Error(
+            'Tavily search provider is not yet implemented. Please use "brave" or "exa".'
+          )
+        );
+
+      case "perplexity":
+        return yield* Effect.die(
+          new Error(
+            'Perplexity search provider is not yet implemented. Please use "brave" or "exa".'
+          )
+        );
+
+      default: {
+        // TypeScript exhaustiveness check
+        const _exhaustive: never = config.searchProvider;
+        return yield* Effect.die(
+          new Error(`Unknown search provider: ${_exhaustive}`)
         );
       }
-
-      return {
-        /**
-         * Search the web using Brave Search API
-         *
-         * @param input - Validated search input
-         * @returns Array of search results
-         *
-         * @example
-         * ```ts
-         * const results = yield* webSearch.search(
-         *   new WebSearchInput({ query: "TypeScript patterns" })
-         * );
-         * ```
-         */
-        search: (
-          input: WebSearchInput
-        ): Effect.Effect<ReadonlyArray<WebSearchResult>, ToolRoutingError> =>
-          Effect.gen(function* () {
-            yield* Effect.logInfo(`Web search: "${input.query}"`);
-
-            // If no API key, return mock results for development
-            if (!apiKey) {
-              return yield* createMockSearchResults(input.query);
-            }
-
-            // Execute Brave Search API call
-            const results = yield* Effect.tryPromise({
-              try: async () => {
-                const response = await fetch(
-                  `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(input.query)}&count=10`,
-                  {
-                    headers: {
-                      "X-Subscription-Token": apiKey,
-                      Accept: "application/json",
-                    },
-                  }
-                );
-
-                if (!response.ok) {
-                  throw new Error(
-                    `Brave API error: ${response.status} ${response.statusText}`
-                  );
-                }
-
-                return response.json();
-              },
-              catch: (error) =>
-                new ToolRoutingError({
-                  toolName: "web_search",
-                  reason: "execution_failed",
-                  details: `Brave Search API failed: ${String(error)}`,
-                }),
-            });
-
-            // Transform API response to our domain model
-            return transformBraveResults(results);
-          }).pipe(
-            Effect.withSpan("WebSearchService.search", {
-              attributes: {
-                query: input.query,
-                queryLength: input.query.length,
-              },
-            }),
-            // Add timeout protection
-            Effect.timeout("30 seconds"),
-            // Convert timeout to tool error
-            Effect.catchTag("TimeoutException", () =>
-              Effect.fail(
-                new ToolRoutingError({
-                  toolName: "web_search",
-                  reason: "execution_failed",
-                  details: "Search request timed out after 30 seconds",
-                })
-              )
-            )
-          ),
-      };
-    }),
-  }
-) {}
-
-// ============================================================================
-// HELPER FUNCTIONS
-// ============================================================================
-
-/**
- * Transform Brave API response to our domain model
- */
-function transformBraveResults(braveResponse: any): WebSearchResult[] {
-  const results = braveResponse?.web?.results || [];
-
-  return results.map((result: any) => ({
-    title: result.title || "Untitled",
-    url: result.url || "",
-    snippet: result.description || "",
-    publishedDate: result.age ? new Date(result.age) : undefined,
-  }));
-}
-
-/**
- * Create mock search results for development/testing
- */
-function createMockSearchResults(
-  query: string
-): Effect.Effect<ReadonlyArray<WebSearchResult>, never> {
-  return Effect.succeed([
-    {
-      title: `Search result for: ${query}`,
-      url: `https://example.com/search?q=${encodeURIComponent(query)}`,
-      snippet: `This is a mock search result for the query: "${query}". In production, this would return real Brave Search results.`,
-      publishedDate: new Date(),
-    },
-    {
-      title: `Related topic: ${query}`,
-      url: `https://example.com/related/${encodeURIComponent(query)}`,
-      snippet: `Additional information about ${query}. Mock result for development without API key.`,
-      publishedDate: new Date(),
-    },
-  ]);
-}
+    }
+  })
+);
+// Dependencies declared in type: Layer<WebSearchService, never, ConfigService | BraveSearchService | ExaSearchService>

@@ -28,89 +28,107 @@
 import { Layer } from "effect";
 import { MetricsService } from "../infrastructure/metrics.js";
 import { BamlClientService } from "../services/BamlClientService.js";
+import { BraveSearchServiceLive } from "../services/BraveSearchService.js";
 import { ConfigService } from "../services/ConfigService.js";
+import { ExaSearchServiceLive } from "../services/ExaSearchService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
 import { ToolRouterService } from "../services/ToolRouterService.js";
 import { WebFetchService } from "../services/WebFetchService.js";
-import { WebSearchService } from "../services/WebSearchService.js";
-
-// ============================================================================
-// INDIVIDUAL SERVICE LAYERS
-// ============================================================================
-
-/**
- * Configuration layer - Application settings and secrets
- * Must be provided first as other services depend on it
- */
-const ConfigLayer = ConfigService.Default;
-
-/**
- * Web services layer - External HTTP-based tools
- * WebSearchService depends on ConfigService for API keys
- */
-const WebServicesLayer = Layer.mergeAll(
-  WebSearchService.Default,
-  WebFetchService.Default
-);
-
-/**
- * Tool routing layer - Depends on web services
- * ToolRouter dispatches to WebSearch and WebFetch
- */
-const ToolRoutingLayer = ToolRouterService.Default;
-
-/**
- * Session management layer - Independent state management
- * Uses Ref for concurrent-safe state
- */
-const SessionLayer = SessionManagerService.Default;
-
-/**
- * BAML client layer - LLM function calling
- * Independent service wrapping BAML SDK
- */
-const BamlLayer = BamlClientService.Default;
-
-/**
- * Infrastructure layer - Observability and metrics
- * Independent cross-cutting concerns for production monitoring
- */
-const InfrastructureLayer = MetricsService.Default;
-
-/**
- * Orchestration layer - Depends on all other services
- * This is the top-level service that coordinates research
- */
-const OrchestrationLayer = MultiAgentOrchestratorService.Default;
+import {
+  type IWebSearchService,
+  WebSearchServiceLive,
+} from "../services/WebSearchService.js";
 
 // ============================================================================
 // MAIN APPLICATION LAYER
 // ============================================================================
 
 /**
- * MainLayer - Complete application dependency graph
+ * MainLayer - Hierarchical Composition Pattern (Centralized Dependency Wiring)
  *
- * Composes all services in the correct dependency order:
- * 1. Config (no dependencies - loaded from environment)
- * 2. WebServices (depends on Config for API keys)
- * 3. ToolRouting (depends on WebServices)
- * 4. Session (no dependencies)
- * 5. BAML (no dependencies)
- * 6. Infrastructure (no dependencies - observability/metrics)
- * 7. Orchestration (depends on ToolRouting, Session, BAML)
+ * This layer implements the recommended Effect-TS pattern for dependency composition:
+ * - All dependencies are EXPLICIT in service type signatures
+ * - Dependency wiring happens HERE at the composition root
+ * - The dependency graph is clear and visible
+ *
+ * **Architecture Benefits:**
+ * 1. Explicit Dependency Graph - The entire application architecture is visible here
+ * 2. Maximum Testability - Easy to create test layers with different dependencies
+ * 3. Type Safety - Compiler catches missing dependencies at the composition root
+ * 4. Architectural Alignment - Follows Dependency Inversion and Hexagonal Architecture
+ * 5. Easier Debugging - Dependency errors appear here, not hidden in service files
+ *
+ * **Dependency Graph:**
+ * ```
+ * FoundationLayer (no deps)
+ *   ├─ ConfigService
+ *   ├─ WebFetchService
+ *   ├─ SessionManagerService
+ *   ├─ BamlClientService
+ *   └─ MetricsService
+ *
+ * SearchProvidersLayer (needs Config)
+ *   ├─ BraveSearchService
+ *   └─ ExaSearchService
+ *
+ * WebSearchLayer (needs Config + Brave + Exa)
+ *   └─ WebSearchService (selects provider based on config)
+ *
+ * ToolingLayer (needs WebSearch + WebFetch)
+ *   └─ ToolRouterService
+ *
+ * CoreAppLayer (needs Tooling + Session + Baml)
+ *   └─ MultiAgentOrchestratorService
+ * ```
  *
  * This layer should be provided ONCE at the application entry point.
  */
-export const MainLayer = Layer.mergeAll(
-  ConfigLayer,
-  WebServicesLayer,
-  ToolRoutingLayer,
-  SessionLayer,
-  BamlLayer,
-  InfrastructureLayer,
-  OrchestrationLayer
+
+// 1. Foundation Layer - Services with no dependencies
+const FoundationLayer = Layer.mergeAll(
+  ConfigService.Default,
+  WebFetchService.Default,
+  SessionManagerService.Default,
+  BamlClientService.Default,
+  MetricsService.Default
 );
+
+// 2. Search Providers Layer - Depends on ConfigService
+// Both Brave and Exa need ConfigService to read API keys
+const SearchProvidersLayer = Layer.mergeAll(
+  BraveSearchServiceLive,
+  ExaSearchServiceLive
+).pipe(
+  Layer.provideMerge(FoundationLayer) // Provide AND merge ConfigService into output
+);
+
+// 3. WebSearch Layer - Depends on Config + BraveSearchService + ExaSearchService
+// WebSearchService selects which provider to use based on configuration
+const WebSearchLayer = WebSearchServiceLive.pipe(
+  Layer.provideMerge(SearchProvidersLayer) // Satisfies all WebSearchService dependencies
+);
+
+// 4. Tooling Layer - Depends on WebSearchService + WebFetchService
+// ToolRouterService routes tool calls to the appropriate service
+const ToolingLayer = ToolRouterService.Default.pipe(
+  Layer.provideMerge(WebFetchService.Default),
+  Layer.provideMerge(WebSearchLayer)
+);
+
+// 5. Core Application Layer - Depends on Tooling + Session + Baml
+// MultiAgentOrchestrator coordinates all the services
+const CoreAppLayer = MultiAgentOrchestratorService.Default.pipe(
+  Layer.provideMerge(SessionManagerService.Default),
+  Layer.provideMerge(BamlClientService.Default),
+  Layer.provideMerge(ToolingLayer)
+);
+
+// 6. Final MainLayer - Merge core app with infrastructure services
+export const MainLayer = Layer.mergeAll(CoreAppLayer, MetricsService.Default);
+
+// Final type: Layer<AllServices, never, never>
+//                                      ^^^^^ All requirements satisfied
 
 // ============================================================================
 // TEST LAYER (for reference - actual test layer is in __tests__)
@@ -144,6 +162,10 @@ export const MainLayer = Layer.mergeAll(
  * Type representing the complete application environment
  * Useful for type-checking programs that need specific services
  *
+ * Note: WebSearchService is provided by WebSearchServiceProvider,
+ * which automatically selects the implementation (Brave, Exa, etc.)
+ * based on the SEARCH_PROVIDER environment variable.
+ *
  * @example
  * ```typescript
  * function myProgram(): Effect.Effect<string, never, AppServices> {
@@ -160,6 +182,6 @@ export type AppServices =
   | BamlClientService
   | SessionManagerService
   | ToolRouterService
-  | WebSearchService
+  | IWebSearchService
   | WebFetchService
   | MetricsService;
