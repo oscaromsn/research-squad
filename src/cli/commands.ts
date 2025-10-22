@@ -45,20 +45,8 @@ export const queryCommand = Command.make(
   },
   ({ query: queryWords, context, verbose, maxAgents }) =>
     Effect.gen(function* () {
-      // Debug: Log the raw queryWords array
-      console.log("[DEBUG] queryWords received:", queryWords);
-      console.log("[DEBUG] queryWords length:", queryWords.length);
-
       // Join the array of words into a single query string
       const query = Array.join(queryWords, " ");
-
-      // Debug: Confirm query handler is invoked
-      console.log("[DEBUG] Query command handler INVOKED with:", {
-        query,
-        context,
-        verbose,
-        maxAgents,
-      });
 
       if (verbose) {
         yield* Effect.logInfo("Starting query processing", {
@@ -70,6 +58,29 @@ export const queryCommand = Command.make(
 
       const orchestrator = yield* MultiAgentOrchestratorService;
       const sessionManager = yield* SessionManagerService;
+      const baml = yield* BamlClientService;
+
+      // Decide using the fast decision function first
+      const decision = yield* baml.determineResearchNeed(
+        query,
+        context,
+        new Date().toISOString()
+      );
+
+      if (!decision.needs_research) {
+        yield* baml.streamSimpleResponseToStdout(
+          query,
+          context,
+          new Date().toISOString()
+        );
+        return;
+      }
+      if (decision.requires_clarification && decision.suggested_clarifications.length > 0) {
+        for (const q of decision.suggested_clarifications) {
+          yield* Console.log(q);
+        }
+        return;
+      }
 
       if (verbose) {
         // Start async pipeline and stream status updates
@@ -77,6 +88,7 @@ export const queryCommand = Command.make(
           query,
           context,
           {
+            preDecision: decision,
             maxParallelSubagents: maxAgents,
           }
         );
@@ -84,6 +96,53 @@ export const queryCommand = Command.make(
         const status$ = sessionManager.getSessionStatusStream(
           started.sessionId
         );
+        const progress$ = sessionManager.getAgentProgressStream(
+          started.sessionId
+        );
+
+        // Print per-agent progress concurrently
+        yield* progress$.pipe(
+          Stream.filter((e) => (e as any).type !== "init"),
+          Stream.runForEach((e) =>
+            Effect.sync(() => {
+              switch ((e as any).type) {
+                case "plan_update":
+                  console.log(`📋 ${((e as any).text)}`);
+                  break;
+                case "task_declared":
+                  console.log(
+                    `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                  );
+                  break;
+                case "agent_progress":
+                  console.log(
+                    `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                  );
+                  break;
+                case "tool_call":
+                  console.log(
+                    `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool}`
+                  );
+                  break;
+                case "started":
+                  console.log(
+                    `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                  );
+                  break;
+                case "completed":
+                  console.log(
+                    `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                  );
+                  break;
+                case "failed":
+                  console.log(
+                    `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                  );
+                  break;
+              }
+            })
+          )
+        ).pipe(Effect.forkDaemon);
         yield* status$.pipe(
           Stream.tap((s) => handleStatusUpdate(s)),
           Stream.filter((s) => s === "completed" || s === "failed"),
@@ -110,9 +169,8 @@ export const queryCommand = Command.make(
           );
         }
         if (final.synthesizedResult) {
-          yield* Console.log("\n=== Research Results ===\n");
-          yield* Console.log(final.synthesizedResult.answer);
-
+          // The orchestrator streamed the final answer during synthesis.
+          // Print only additional sections for verbose mode.
           yield* Console.log("\n=== Key Findings ===\n");
           for (const [
             i,
@@ -136,13 +194,55 @@ export const queryCommand = Command.make(
           yield* Console.log("Research completed (no result)");
         }
       } else {
-        // Non-verbose: run synchronously and print only the final answer
-        const session = yield* orchestrator.processQuery(query, context, {
-          maxParallelSubagents: maxAgents,
-        });
+        // Non-verbose: show a brief progress note, stream per-agent updates, then stream final answer during synthesis.
         yield* Console.log(
-          session.synthesizedResult?.answer || "Research completed (no result)"
+          chalk.gray("\n🧠 Researching... you'll see the answer stream in a moment.\n")
         );
+
+        const started = yield* orchestrator.startStreamingQuery(
+          query,
+          context,
+          { preDecision: decision, maxParallelSubagents: maxAgents }
+        );
+
+        const status$ = sessionManager.getSessionStatusStream(started.sessionId);
+        const progress$ = sessionManager.getAgentProgressStream(started.sessionId);
+
+        // Print condensed per-agent updates to stderr to avoid mixing with streamed answer
+        yield* progress$
+          .pipe(
+            Stream.filter((e) => (e as any).type !== "init"),
+            Stream.runForEach((e) =>
+              Effect.sync(() => {
+                switch ((e as any).type) {
+                  case "started":
+                    console.error(
+                      `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                    );
+                    break;
+                  case "completed":
+                    console.error(
+                      `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                    );
+                    break;
+                  case "failed":
+                    console.error(
+                      `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                    );
+                    break;
+                }
+              })
+            )
+          )
+          .pipe(Effect.forkDaemon);
+
+        // Wait for terminal status; synthesis streaming happens in orchestrator
+        yield* status$
+          .pipe(
+            Stream.filter((s) => s === "completed" || s === "failed"),
+            Stream.take(1),
+            Stream.runDrain
+          );
       }
     })
 );

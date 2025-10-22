@@ -9,7 +9,7 @@
 import { Prompt } from "@effect/cli";
 import chalk from "chalk";
 import { Console, Data, Effect, Match, Stream } from "effect";
-import type { ResearchDecision } from "../../baml_client/types.js";
+import type { ResearchAction } from "../../baml_client/types.js";
 import type { SessionStatus } from "../domain/models/session.js";
 import { withSessionContext } from "../infrastructure/logger.js";
 import { BamlClientService } from "../services/BamlClientService.js";
@@ -83,13 +83,13 @@ export function handleStatusUpdate(status: SessionStatus): Effect.Effect<void> {
 }
 
 /**
- * Decide how to handle the user's query based on the BAML agent decision.
+ * Decide how to handle the user's query based on the main agent's action.
+ * - Respond directly when possible
  * - Show clarifications if needed
  * - Launch full research with live status streaming
- * - Provide a direct response if no research is required
  */
-const handleResearchDecision = (
-  decision: ResearchDecision,
+const handleResearchAction = (
+  action: ResearchAction,
   query: string,
   conversationContext: string
 ) =>
@@ -97,42 +97,80 @@ const handleResearchDecision = (
     const orchestrator = yield* MultiAgentOrchestratorService;
     const sessionManager = yield* SessionManagerService;
 
-    // Clarification branch
+    // Clarification branch (show only the questions)
     if (
-      decision.requires_clarification &&
-      decision.suggested_clarifications.length > 0
+      action.action === "ask_clarifications" &&
+      action.clarification_questions &&
+      action.clarification_questions.length > 0
     ) {
-      yield* Console.log(
-        chalk.yellow(`\n⚠️  Clarification Needed: ${decision.reasoning}\n`)
-      );
-      for (const q of decision.suggested_clarifications) {
-        yield* Console.log(chalk.gray(`   • ${q}`));
+      for (const q of action.clarification_questions) {
+        yield* Console.log(q);
       }
-      yield* Console.log(
-        chalk.gray("\nPlease provide more details or rephrase your query.\n")
-      );
-      return decision.reasoning;
+      return action.clarification_questions.join("\n");
     }
 
     // Full research branch
-    if (decision.needs_research) {
-      yield* Console.log(chalk.bold.blue(`\n🧠 ${decision.reasoning}`));
-      yield* Console.log(
-        chalk.gray(
-          "Launching comprehensive research. This may take several minutes...\n"
-        )
-      );
+    if (action.action === "launch_research") {
 
       // Launch async pipeline and stream status updates
-      const session = yield* orchestrator.startStreamingQuery(
-        query,
-        conversationContext
-      );
+      const session = yield* orchestrator.startStreamingQuery(query, conversationContext);
       const statusStream = sessionManager.getSessionStatusStream(
         session.sessionId
       );
+      const progressStream = sessionManager.getAgentProgressStream(
+        session.sessionId
+      );
 
-      // Tap all updates for UX and stop when terminal status is seen
+      // Start progress printing concurrently (ignore 'init' events)
+      yield* progressStream.pipe(
+        Stream.filter((e) => (e as any).type !== "init"),
+        Stream.runForEach((e) =>
+          Effect.sync(() => {
+            switch ((e as any).type) {
+              case "plan_update":
+                console.log(`📋 ${((e as any).text)}`);
+                break;
+              case "task_declared":
+                console.log(
+                  `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                );
+                if ((e as any).expectedOutput) {
+                  console.log(
+                    `   ↳ expected: ${((e as any).expectedOutput)}`
+                  );
+                }
+                break;
+              case "agent_progress":
+                console.log(
+                  `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                );
+                break;
+              case "tool_call":
+                console.log(
+                  `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool} ${(e as any).summary ?? ""}`
+                );
+                break;
+              case "started":
+                console.log(
+                  `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                );
+                break;
+              case "completed":
+                console.log(
+                  `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                );
+                break;
+              case "failed":
+                console.log(
+                  `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                );
+                break;
+            }
+          })
+        )
+      ).pipe(Effect.forkDaemon);
+
+      // Tap updates for friendly progress and stop when terminal status is seen
       yield* statusStream.pipe(
         Stream.tap((s) => handleStatusUpdate(s)),
         Stream.filter((s) => s === "completed" || s === "failed"),
@@ -151,36 +189,31 @@ const handleResearchDecision = (
         finalSession.status === "completed" &&
         finalSession.synthesizedResult
       ) {
-        yield* Console.log(chalk.bold.green("\n" + "=".repeat(70)));
-        yield* Console.log(chalk.bold.green("RESEARCH REPORT"));
-        yield* Console.log(chalk.bold.green("=".repeat(70) + "\n"));
-        yield* Console.log(finalSession.synthesizedResult.answer);
-        yield* Console.log(
-          chalk.gray(
-            `\n${"─".repeat(70)}\n` +
-              `Sources: ${finalSession.synthesizedResult.sources_used.length} | ` +
-              `Confidence: ${(finalSession.synthesizedResult.confidence_level * 10).toFixed(1)}/10\n`
-          )
-        );
+        // Orchestrator streamed the content already; avoid duplicate output
         return finalSession.synthesizedResult.answer;
       } else if (finalSession && finalSession.status === "failed") {
         const errorMsg = finalSession.errorMessage || "Unknown error";
-        yield* Console.log(
-          chalk.red(`\n❌ Research Failed\n`) +
-            chalk.gray(`Reason: ${errorMsg}\n`)
-        );
+        yield* Console.log(`Research failed: ${errorMsg}`);
         return `Research failed: ${errorMsg}`;
       } else {
-        yield* Console.log(
-          chalk.yellow("\n⚠️ Research completed but no report was generated.\n")
-        );
         return "Research completed without a final report.";
       }
     }
 
     // Direct response branch
-    yield* Console.log(chalk.cyan(`\n🤖 ${decision.reasoning}\n`));
-    return decision.reasoning;
+    if (action.action === "simple_response") {
+      const baml = yield* BamlClientService;
+      const final = yield* baml.streamSimpleResponseToStdout(
+        query,
+        conversationContext,
+        new Date().toISOString()
+      );
+      return final;
+    }
+
+    // Fallback: print reasoning
+    yield* Console.log(action.reasoning);
+    return action.reasoning;
   });
 
 /**
@@ -212,17 +245,26 @@ export const runRepl = Effect.gen(function* () {
     const userInput = yield* getUserInput();
     conversationContext += `\n\n[User Query]\n${userInput}`;
 
+    // First decide if we need research; handle simple streaming or clarifications directly
     const decision = yield* baml.determineResearchNeed(
       userInput,
       conversationContext,
       new Date().toISOString()
     );
 
-    const response = yield* handleResearchDecision(
-      decision,
-      userInput,
-      conversationContext
-    );
+    // Convert decision to a ResearchAction-like shape for downstream handling
+    const action = {
+      action: decision.needs_research
+        ? (decision.requires_clarification ? "ask_clarifications" : "launch_research")
+        : "simple_response",
+      clarification_questions: decision.suggested_clarifications,
+      research_command: decision.research_command ?? null,
+      simple_response: decision.reasoning,
+      reasoning: decision.reasoning,
+      user_intent: "",
+    } as const;
+
+    const response = yield* handleResearchAction(action as any, userInput, conversationContext);
 
     conversationContext += `\n\n[Agent Response]\n${response}`;
     yield* Effect.logDebug("Conversation context updated", {

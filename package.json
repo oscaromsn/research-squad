@@ -12,6 +12,7 @@
     "verify": "bun run typecheck && bun run check && bun run check-smells && bun test",
     "build": "tsc",
     "start": "bun run src/main.ts",
+    "shell": "bun src/main.ts shell",
     "dev": "bun --watch src/main.ts",
     "query": "bun run src/main.ts query",
     "list-sessions": "bun run src/main.ts list-sessions",
