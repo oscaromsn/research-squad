@@ -11,7 +11,9 @@
  */
 
 import { Args, Command, Options } from "@effect/cli";
-import { Console, Effect, Option } from "effect";
+import chalk from "chalk";
+import { Array, Console, Effect, Option, Stream } from "effect";
+import { handleStatusUpdate, runRepl } from "../core/repl.js";
 import { BamlClientService } from "../services/BamlClientService.js";
 import { MultiAgentOrchestratorService } from "../services/MultiAgentOrchestratorService.js";
 import { SessionManagerService } from "../services/SessionManagerService.js";
@@ -30,7 +32,7 @@ import { SessionManagerService } from "../services/SessionManagerService.js";
 export const queryCommand = Command.make(
   "query",
   {
-    query: Args.text({ name: "query" }),
+    query: Args.text({ name: "query" }).pipe(Args.atLeast(1)),
     context: Options.text("context").pipe(Options.withDefault("")),
     verbose: Options.boolean("verbose").pipe(
       Options.withAlias("v"),
@@ -41,8 +43,23 @@ export const queryCommand = Command.make(
       Options.withDescription("Maximum number of parallel subagents")
     ),
   },
-  ({ query, context, verbose, maxAgents }) =>
+  ({ query: queryWords, context, verbose, maxAgents }) =>
     Effect.gen(function* () {
+      // Debug: Log the raw queryWords array
+      console.log("[DEBUG] queryWords received:", queryWords);
+      console.log("[DEBUG] queryWords length:", queryWords.length);
+
+      // Join the array of words into a single query string
+      const query = Array.join(queryWords, " ");
+
+      // Debug: Confirm query handler is invoked
+      console.log("[DEBUG] Query command handler INVOKED with:", {
+        query,
+        context,
+        verbose,
+        maxAgents,
+      });
+
       if (verbose) {
         yield* Effect.logInfo("Starting query processing", {
           query,
@@ -51,47 +68,78 @@ export const queryCommand = Command.make(
         });
       }
 
-      // Acquire orchestrator service
       const orchestrator = yield* MultiAgentOrchestratorService;
+      const sessionManager = yield* SessionManagerService;
 
-      // Process the query
-      const session = yield* orchestrator.processQuery(query, context, {
-        maxParallelSubagents: maxAgents,
-      });
-
-      // Output results
-      yield* Effect.logInfo("Query completed successfully", {
-        sessionId: session.sessionId,
-        status: session.status,
-        duration: session.totalDuration,
-      });
-
-      // Pretty print results if verbose
-      if (verbose && session.synthesizedResult) {
-        yield* Console.log("\n=== Research Results ===\n");
-        yield* Console.log(session.synthesizedResult.answer);
-
-        yield* Console.log("\n=== Key Findings ===\n");
-        for (const [
-          i,
-          finding,
-        ] of session.synthesizedResult.key_findings.entries()) {
-          yield* Console.log(`${i + 1}. ${finding}`);
-        }
-
-        yield* Console.log("\n=== Sources ===\n");
-        for (const [
-          i,
-          source,
-        ] of session.synthesizedResult.sources_used.entries()) {
-          yield* Console.log(`${i + 1}. ${source}`);
-        }
-
-        yield* Console.log(
-          `\n=== Confidence: ${(session.synthesizedResult.confidence_level * 100).toFixed(1)}% ===\n`
+      if (verbose) {
+        // Start async pipeline and stream status updates
+        const started = yield* orchestrator.startStreamingQuery(
+          query,
+          context,
+          {
+            maxParallelSubagents: maxAgents,
+          }
         );
-      } else if (!verbose) {
-        // Brief output
+
+        const status$ = sessionManager.getSessionStatusStream(
+          started.sessionId
+        );
+        yield* status$.pipe(
+          Stream.tap((s) => handleStatusUpdate(s)),
+          Stream.filter((s) => s === "completed" || s === "failed"),
+          Stream.take(1),
+          Stream.runDrain
+        );
+
+        // Fetch final state from history and print report
+        const history = yield* sessionManager.getSessionHistory();
+        const final = history.find((s) => s.sessionId === started.sessionId);
+        if (!final) {
+          yield* Console.log(
+            chalk.red("Research session not found in history.")
+          );
+          return;
+        }
+        if (final.status === "failed") {
+          yield* Console.log(
+            chalk.red("\n❌ Research Failed\n") +
+              chalk.gray(`Reason: ${final.errorMessage ?? "Unknown error"}\n`)
+          );
+          return yield* Effect.fail(
+            new Error(final.errorMessage ?? "Research failed")
+          );
+        }
+        if (final.synthesizedResult) {
+          yield* Console.log("\n=== Research Results ===\n");
+          yield* Console.log(final.synthesizedResult.answer);
+
+          yield* Console.log("\n=== Key Findings ===\n");
+          for (const [
+            i,
+            finding,
+          ] of final.synthesizedResult.key_findings.entries()) {
+            yield* Console.log(`${i + 1}. ${finding}`);
+          }
+
+          yield* Console.log("\n=== Sources ===\n");
+          for (const [
+            i,
+            source,
+          ] of final.synthesizedResult.sources_used.entries()) {
+            yield* Console.log(`${i + 1}. ${source}`);
+          }
+
+          yield* Console.log(
+            `\n=== Confidence: ${(final.synthesizedResult.confidence_level * 100).toFixed(1)}% ===\n`
+          );
+        } else {
+          yield* Console.log("Research completed (no result)");
+        }
+      } else {
+        // Non-verbose: run synchronously and print only the final answer
+        const session = yield* orchestrator.processQuery(query, context, {
+          maxParallelSubagents: maxAgents,
+        });
         yield* Console.log(
           session.synthesizedResult?.answer || "Research completed (no result)"
         );
@@ -403,17 +451,23 @@ export const compareCommand = Command.make(
 );
 
 /**
- * Base command (required for subcommands to work)
- */
-const baseCommand = Command.make("research-squad", {}, () => Effect.void);
-
-/**
  * Complete CLI with all subcommands
  *
- * This is the main export that combines all commands into a single CLI application.
+ * This is a pure container command - it has no handler of its own.
+ * When invoked, @effect/cli will route to the appropriate subcommand
+ * or display help if no valid subcommand is provided.
+ *
+ * **Critical Pattern:**
+ * Container commands should NOT have handlers. The presence of a handler
+ * creates ambiguous semantics where @effect/cli might execute the parent
+ * handler instead of routing to subcommands.
+ *
+ * @see Effect best practice: "Make impossible states unrepresentable"
  */
-export const cli = baseCommand.pipe(
+export const cli = Command.make("research-squad", {}).pipe(
   Command.withSubcommands([
+    // Interactive shell
+    Command.make("shell", {}, () => runRepl),
     queryCommand,
     listSessionsCommand,
     validateBamlCommand,

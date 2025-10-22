@@ -33,7 +33,9 @@ const run = Command.run(cli, {
   version: "1.0.0",
 });
 
-const main = run(process.argv.slice(2)).pipe(
+// Pass the full argv to @effect/cli (it handles slicing internally).
+// Using slice(2) can break subcommand parsing in some runtimes (e.g., Bun).
+const main = run(process.argv).pipe(
   // Provide complete application layer (single provide call)
   Effect.provide(Layer.mergeAll(MainLayer, NodeContext.layer))
 );
