@@ -13,6 +13,7 @@ import type {
   ResearchStrategy,
 } from "../../baml_client/types.js";
 import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
+import { ResearchLogService } from "../infrastructure/ResearchLogService.js";
 import {
   canTransitionTo,
   createNewSession,
@@ -134,7 +135,44 @@ export interface SessionManagerContract {
   getSessionStatusStream: (
     sessionId: SessionId
   ) => Stream.Stream<SessionStatus, SessionNotFoundError>;
+
+  /**
+   * Publish per-agent progress events for a session.
+   */
+  publishAgentProgress: (
+    sessionId: SessionId,
+    event: AgentProgressEvent
+  ) => Effect.Effect<void, SessionNotFoundError>;
+
+  /**
+   * Subscribe to per-agent progress events for a session.
+   */
+  getAgentProgressStream: (
+    sessionId: SessionId
+  ) => Stream.Stream<AgentProgressEvent, SessionNotFoundError>;
 }
+
+export type AgentProgressEvent =
+  | { type: "init" }
+  | { type: "started"; agentIndex: number; taskName: string }
+  | {
+      type: "completed";
+      agentIndex: number;
+      taskName: string;
+      sourcesFound: number;
+      facts: number;
+    }
+  | { type: "failed"; agentIndex: number; taskName: string; error: string }
+  | { type: "plan_update"; text: string }
+  | {
+      type: "task_declared";
+      agentIndex: number;
+      taskName: string;
+      expectedOutput?: string;
+      keyQuestions?: string[];
+    }
+  | { type: "agent_progress"; agentIndex: number; sourcesFound: number; facts: number }
+  | { type: "tool_call"; agentIndex: number; tool: string; summary?: string | undefined };
 
 /**
  * SessionManagerService - Concurrent-safe session lifecycle management
@@ -171,6 +209,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
   "app/SessionManagerService",
   {
     effect: Effect.gen(function* () {
+      const researchLog = yield* ResearchLogService;
       // Initialize concurrent-safe state with Ref
       const activeSessions = yield* Ref.make(
         HashMap.empty<SessionId, ResearchSession>()
@@ -182,6 +221,14 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
         HashMap.empty<
           SessionId,
           SubscriptionRef.SubscriptionRef<SessionStatus>
+        >()
+      );
+
+      // Reactive per-agent progress events for each session
+      const progressRefs = yield* Ref.make(
+        HashMap.empty<
+          SessionId,
+          SubscriptionRef.SubscriptionRef<AgentProgressEvent>
         >()
       );
 
@@ -226,6 +273,23 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               HashMap.set(refs, session.sessionId, statusRef)
             );
 
+            // Initialize agent progress stream with an 'init' event
+            const progressRef = yield* SubscriptionRef.make<AgentProgressEvent>({
+              type: "init",
+            });
+            yield* Ref.update(progressRefs, (refs) =>
+              HashMap.set(refs, session.sessionId, progressRef)
+            );
+
+            yield* researchLog.init(
+              session.sessionId as string,
+              query,
+              context.length
+            );
+            yield* researchLog.append(
+              session.sessionId as string,
+              `STATUS initializing`
+            );
             yield* Effect.logInfo(
               `Session created: ${session.sessionId} - "${query.slice(0, 50)}..."`
             );
@@ -344,6 +408,10 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               yield* SubscriptionRef.set(maybeStatusRef.value, newStatus);
             }
 
+            yield* researchLog.append(
+              sessionId as string,
+              `STATUS ${updated.status}`
+            );
             yield* Effect.logDebug(
               `Session ${sessionId as string} status: ${updated.status}`
             );
@@ -554,6 +622,24 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               );
             }
 
+            // Log completion
+            yield* researchLog.append(
+              sessionId as string,
+              `SESSION COMPLETED | answerLength=${result.answer.length} keyFindings=${result.key_findings.length} sources=${result.sources_used.length}`
+            );
+            yield* researchLog.close(sessionId as string);
+
+            // Cleanup progress ref as well
+            const maybeProgressRefC = HashMap.get(
+              yield* Ref.get(progressRefs),
+              sessionId
+            );
+            if (Option.isSome(maybeProgressRefC)) {
+              yield* Ref.update(progressRefs, (refs) =>
+                HashMap.remove(refs, sessionId)
+              );
+            }
+
             yield* Effect.logInfo(
               `Session completed: ${sessionId as string} - Duration: ${Math.round(totalDuration / 1000)}s`
             );
@@ -631,6 +717,22 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               );
             }
 
+            // Cleanup progress ref as well
+            const maybeProgressRefF = HashMap.get(
+              yield* Ref.get(progressRefs),
+              sessionId
+            );
+            if (Option.isSome(maybeProgressRefF)) {
+              yield* Ref.update(progressRefs, (refs) =>
+                HashMap.remove(refs, sessionId)
+              );
+            }
+
+            yield* researchLog.append(
+              sessionId as string,
+              `SESSION FAILED | ${errorMessage}`
+            );
+            yield* researchLog.close(sessionId as string);
             yield* Effect.logWarning(
               `Session failed: ${sessionId as string} - ${errorMessage}`
             );
@@ -761,6 +863,85 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
                 );
               }
               return maybeStatusRef.value.changes;
+            })
+          ),
+
+        /** Publish an agent progress event */
+        publishAgentProgress: (
+          sessionId: SessionId,
+          event: AgentProgressEvent
+        ): Effect.Effect<void, SessionNotFoundError> =>
+          Effect.gen(function* () {
+            const maybeRef = HashMap.get(yield* Ref.get(progressRefs), sessionId);
+            if (Option.isNone(maybeRef)) {
+              return yield* Effect.fail(
+                new SessionNotFoundError({ sessionId: sessionId as string })
+              );
+            }
+            // persist to log file
+            switch (event.type) {
+              case "plan_update":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `PLAN ${event.text}`
+                );
+                break;
+              case "task_declared":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `TASK DECLARED | #${event.agentIndex} ${event.taskName} expected="${event.expectedOutput ?? ""}"`
+                );
+                break;
+              case "agent_progress":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `AGENT PROGRESS | #${event.agentIndex} sources=${event.sourcesFound} facts=${event.facts}`
+                );
+                break;
+              case "tool_call":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `TOOL | #${event.agentIndex} ${event.tool} ${event.summary ?? ""}`
+                );
+                break;
+              case "started":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `AGENT STARTED | #${event.agentIndex} ${event.taskName}`
+                );
+                break;
+              case "completed":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `AGENT COMPLETED | #${event.agentIndex} ${event.taskName} sources=${event.sourcesFound} facts=${event.facts}`
+                );
+                break;
+              case "failed":
+                yield* researchLog.append(
+                  sessionId as string,
+                  `AGENT FAILED | #${event.agentIndex} ${event.taskName} error=${event.error}`
+                );
+                break;
+            }
+            yield* SubscriptionRef.set(maybeRef.value, event);
+          }),
+
+        /** Subscribe to per-agent progress events */
+        getAgentProgressStream: (
+          sessionId: SessionId
+        ): Stream.Stream<AgentProgressEvent, SessionNotFoundError> =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const maybeRef = HashMap.get(
+                yield* Ref.get(progressRefs),
+                sessionId
+              );
+              if (Option.isNone(maybeRef)) {
+                return yield* Effect.fail(
+                  new SessionNotFoundError({ sessionId: sessionId as string })
+                );
+              }
+              return maybeRef.value.changes;
             })
           ),
       };
