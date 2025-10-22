@@ -1,12 +1,14 @@
-import { Effect, ParseResult, Schema } from "effect";
+import { Effect, ParseResult, Schema, Stream } from "effect";
 import { b } from "../../baml_client/index.js";
 import type {
   AgentFinding,
+  ResearchAction,
   ResearchDecision,
   ResearchQualityMetrics,
   ResearchStrategy,
   SubagentTask,
 } from "../../baml_client/types.js";
+import type { partial_types } from "../../baml_client/partial_types.js";
 import { BamlExecutionError, BamlParseError } from "../domain/errors.js";
 import { llmRetry } from "../infrastructure/retry-policies.js";
 
@@ -57,6 +59,461 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
       yield* Effect.logInfo("BamlClientService initialized");
 
       return {
+        /**
+         * Stream synthesis tokens as they are generated.
+         */
+        synthesizeFindingsStream: (
+          findings: ReadonlyArray<AgentFinding>,
+          strategy: ResearchStrategy,
+          originalQuery: string,
+          currentDate: string
+        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+          Effect.gen(function* () {
+            const iterable = yield* Effect.try({
+              try: () =>
+                b.stream.SynthesizeFindings(
+                  [...findings],
+                  strategy,
+                  originalQuery,
+                  currentDate
+                ),
+              catch: (error) =>
+                new BamlExecutionError({
+                  functionName: "SynthesizeFindings",
+                  input: { findingsCount: findings.length, originalQuery },
+                  cause: error,
+                }),
+            });
+
+            const stream = Stream.fromAsyncIterable<string, BamlExecutionError>(
+              iterable,
+              (e) =>
+                new BamlExecutionError({
+                  functionName: "SynthesizeFindings",
+                  input: { findingsCount: findings.length },
+                  cause: e instanceof Error ? e.message : String(e),
+                })
+            ).pipe(
+              // Convert cumulative snapshots into deltas
+              Stream.mapAccum("", (prev, cur) => {
+                let delta: string;
+                if (cur.startsWith(prev)) {
+                  delta = cur.slice(prev.length);
+                } else {
+                  let i = 0;
+                  const max = Math.min(prev.length, cur.length);
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  delta = cur.slice(i);
+                }
+                return [delta, cur] as const;
+              }),
+              Stream.filter((s) => s.length > 0)
+            );
+
+            return stream;
+          }),
+
+        /**
+         * Consume the synthesis stream and write token deltas to stdout.
+         * Returns the final full report string.
+         */
+        streamSynthesisToStdout: (
+          findings: ReadonlyArray<AgentFinding>,
+          strategy: ResearchStrategy,
+          originalQuery: string,
+          currentDate: string
+        ): Effect.Effect<string, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: async () => {
+              const stream = b.stream.SynthesizeFindings(
+                [...findings],
+                strategy,
+                originalQuery,
+                currentDate
+              );
+              let prev = "";
+              for await (const cur of stream) {
+                let delta: string;
+                if (typeof cur !== "string") continue;
+                if (cur.startsWith(prev)) delta = cur.slice(prev.length);
+                else {
+                  let i = 0;
+                  const max = Math.min(prev.length, cur.length);
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  delta = cur.slice(i);
+                }
+                if (delta.length > 0) process.stdout.write(delta);
+                prev = cur;
+              }
+              const final = await stream.getFinalResponse();
+              process.stdout.write("\n");
+              return final;
+            },
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "SynthesizeFindings",
+                input: { originalQuery },
+                cause: error,
+              }),
+          }),
+
+        /**
+         * Stream a direct response for simple queries from the main agent.
+         * Emits only the new text appended to simple_response for low-latency printing.
+         */
+        processUserQueryStream: (
+          query: string,
+          context: string,
+          currentDate: string,
+          options?: {
+            userLocation?: string | null;
+            availableTools?: ReadonlyArray<string>;
+            previousClarifications?: string | null;
+            userResponses?: string | null;
+          }
+        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+          Effect.gen(function* () {
+            const {
+              userLocation = "Vienna, Austria",
+              availableTools = [
+                "web_search",
+                "web_fetch",
+                "launch_extended_search_task",
+              ],
+              previousClarifications = null,
+              userResponses = null,
+            } = options ?? {};
+
+            const iterable = yield* Effect.try({
+              try: () =>
+                b.stream.ProcessUserQuery(
+                  query,
+                  context,
+                  currentDate,
+                  userLocation,
+                  availableTools as string[],
+                  previousClarifications,
+                  userResponses
+                ),
+              catch: (error) =>
+                new BamlExecutionError({
+                  functionName: "ProcessUserQuery",
+                  input: { query, contextLength: context.length },
+                  cause: error,
+                }),
+            });
+
+            const stream = Stream.fromAsyncIterable<
+              partial_types.ResearchAction,
+              BamlExecutionError
+            >(
+              iterable,
+              (e) =>
+                new BamlExecutionError({
+                  functionName: "ProcessUserQuery",
+                  input: { query },
+                  cause: e instanceof Error ? e.message : String(e),
+                })
+            ).pipe(
+              Stream.map((p) => p.simple_response ?? ""),
+              Stream.mapAccum("", (prev, current) => {
+                const delta = current.startsWith(prev)
+                  ? current.slice(prev.length)
+                  : current;
+                return [delta, current] as const;
+              }),
+              Stream.filter((s) => s.length > 0)
+            );
+
+            return stream;
+          }),
+
+        /**
+         * Generate a direct, streaming chat response for simple queries.
+         */
+        generateSimpleResponse: (
+          query: string,
+          context: string,
+          currentDate: string,
+          userLocation: string | null = "Vienna, Austria"
+        ): Effect.Effect<string, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: () => b.GenerateSimpleResponse(query, context, currentDate, userLocation),
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "GenerateSimpleResponse",
+                input: { query, contextLength: context.length },
+                cause: error,
+              }),
+          }),
+
+        generateSimpleResponseStream: (
+          query: string,
+          context: string,
+          currentDate: string,
+          userLocation: string | null = "Vienna, Austria"
+        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+          Effect.gen(function* () {
+            const iterable = yield* Effect.try({
+              try: () =>
+                b.stream.GenerateSimpleResponse(
+                  query,
+                  context,
+                  currentDate,
+                  userLocation
+                ),
+              catch: (error) =>
+                new BamlExecutionError({
+                  functionName: "GenerateSimpleResponse",
+                  input: { query, contextLength: context.length },
+                  cause: error,
+                }),
+            });
+
+            return Stream.fromAsyncIterable<string, BamlExecutionError>(
+              iterable,
+              (e) =>
+                new BamlExecutionError({
+                  functionName: "GenerateSimpleResponse",
+                  input: { query },
+                  cause: e instanceof Error ? e.message : String(e),
+                })
+            ).pipe(
+              Stream.mapAccum("", (prev, cur) => {
+                let delta: string;
+                if (cur.startsWith(prev)) {
+                  delta = cur.slice(prev.length);
+                } else {
+                  let i = 0;
+                  const max = Math.min(prev.length, cur.length);
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  delta = cur.slice(i);
+                }
+                return [delta, cur] as const;
+              }),
+              Stream.filter((s) => s.length > 0)
+            );
+          }),
+
+        /**
+         * Stream planning updates and return final strategy.
+         */
+        planResearchStrategyWithProgress: (
+          query: string,
+          context: string,
+          currentDate: string,
+          availableTools: ReadonlyArray<string>,
+          onPartial: (p: partial_types.ResearchStrategy) => Effect.Effect<void>
+        ): Effect.Effect<ResearchStrategy, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: async () => {
+              const stream = b.stream.PlanResearchStrategy(
+                query,
+                context,
+                currentDate,
+                availableTools as string[]
+              );
+              for await (const partial of stream) {
+                if (partial && typeof partial === "object") {
+                  await Effect.runPromise(onPartial(partial));
+                }
+              }
+              return await stream.getFinalResponse();
+            },
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "PlanResearchStrategy",
+                input: { query, contextLength: context.length },
+                cause: error,
+              }),
+          }),
+
+        /**
+         * Stream task generation updates and return final tasks.
+         */
+        generateSubagentTasksWithProgress: (
+          strategy: ResearchStrategy,
+          query: string,
+          currentDate: string,
+          availableTools: ReadonlyArray<string>,
+          onPartial: (p: ReadonlyArray<partial_types.SubagentTask>) => Effect.Effect<void>
+        ): Effect.Effect<ReadonlyArray<SubagentTask>, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: async () => {
+              const stream = b.stream.GenerateSubagentTasks(
+                strategy,
+                query,
+                currentDate,
+                availableTools as string[]
+              );
+              for await (const partial of stream) {
+                if (Array.isArray(partial)) {
+                  await Effect.runPromise(onPartial(partial));
+                }
+              }
+              return await stream.getFinalResponse();
+            },
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "GenerateSubagentTasks",
+                input: { query },
+                cause: error,
+              }),
+          }),
+
+        /**
+         * Stream agent execution updates and return final finding.
+         */
+        executeResearchTaskWithProgress: (
+          task: SubagentTask,
+          availableTools: ReadonlyArray<string>,
+          currentDate: string,
+          onPartial: (p: partial_types.AgentFinding) => Effect.Effect<void>
+        ): Effect.Effect<AgentFinding, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: async () => {
+              const stream = b.stream.ExecuteResearchTask(
+                task,
+                availableTools as string[],
+                currentDate
+              );
+              for await (const partial of stream) {
+                if (partial && typeof partial === "object") {
+                  await Effect.runPromise(onPartial(partial));
+                }
+              }
+              return await stream.getFinalResponse();
+            },
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "ExecuteResearchTask",
+                input: { task: task.name },
+                cause: error,
+              }),
+          }),
+
+        /**
+         * Stream a simple response directly to stdout with delta handling.
+         * Returns the final full message.
+         */
+        streamSimpleResponseToStdout: (
+          query: string,
+          context: string,
+          currentDate: string,
+          userLocation: string | null = "Vienna, Austria"
+        ): Effect.Effect<string, BamlExecutionError> =>
+          Effect.tryPromise({
+            try: async () => {
+              const stream = b.stream.GenerateSimpleResponse(
+                query,
+                context,
+                currentDate,
+                userLocation
+              );
+              let prev = "";
+              for await (const cur of stream) {
+                if (typeof cur !== "string") continue;
+                let delta: string;
+                if (cur.startsWith(prev)) delta = cur.slice(prev.length);
+                else {
+                  let i = 0;
+                  const max = Math.min(prev.length, cur.length);
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  delta = cur.slice(i);
+                }
+                if (delta.length > 0) process.stdout.write(delta);
+                prev = cur;
+              }
+              const final = await stream.getFinalResponse();
+              process.stdout.write("\n");
+              return final;
+            },
+            catch: (error) =>
+              new BamlExecutionError({
+                functionName: "GenerateSimpleResponse",
+                input: { query },
+                cause: error,
+              }),
+          }),
+        /**
+         * High-level router for normal chat vs. research.
+         *
+         * Uses the BAML `ProcessUserQuery` function which can decide to:
+         * - reply directly (action = "simple_response")
+         * - ask for clarifications (action = "ask_clarifications")
+         * - launch research (action = "launch_research")
+         */
+        processUserQuery: (
+          query: string,
+          context: string,
+          currentDate: string,
+          options?: {
+            userLocation?: string | null;
+            availableTools?: ReadonlyArray<string>;
+            previousClarifications?: string | null;
+            userResponses?: string | null;
+          }
+        ): Effect.Effect<ResearchAction, BamlExecutionError> =>
+          Effect.gen(function* () {
+            const {
+              userLocation = "Vienna, Austria",
+              availableTools = [
+                "web_search",
+                "web_fetch",
+                "launch_extended_search_task",
+              ],
+              previousClarifications = null,
+              userResponses = null,
+            } = options ?? {};
+
+            yield* Effect.logInfo(`Processing user query via main agent`, {
+              query: query.slice(0, 120),
+            });
+
+            const action = yield* Effect.gen(function* () {
+              return yield* Effect.tryPromise({
+                try: () =>
+                  b.ProcessUserQuery(
+                    query,
+                    context,
+                    currentDate,
+                    userLocation,
+                    availableTools as string[],
+                    previousClarifications,
+                    userResponses
+                  ),
+                catch: (error) =>
+                  new BamlExecutionError({
+                    functionName: "ProcessUserQuery",
+                    input: {
+                      query,
+                      contextLength: context.length,
+                      currentDate,
+                    },
+                    cause: error,
+                  }),
+              });
+            }).pipe(
+              Effect.timeout("45 seconds"),
+              Effect.catchTag("TimeoutException", () =>
+                Effect.fail(
+                  new BamlExecutionError({
+                    functionName: "ProcessUserQuery",
+                    input: { query },
+                    cause: "Main agent response timed out after 45 seconds",
+                  })
+                )
+              ),
+              Effect.retry(llmRetry)
+            );
+
+            yield* Effect.logDebug(`Main agent decided action: ${action.action}`);
+            return action;
+          }).pipe(
+            Effect.withSpan("BamlClientService.processUserQuery", {
+              attributes: { query: query.slice(0, 100) },
+            })
+          ),
         /**
          * Generic BAML function caller with retry logic and validation
          *

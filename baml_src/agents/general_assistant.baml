@@ -201,3 +201,27 @@ You are managing the complete user interaction flow. Process the user query foll
 {{ ctx.output_format }}
   "#
 }
+
+// Streaming-friendly direct reply for conversational or trivial queries
+// Returns plain text to enable reliable token streaming
+function GenerateSimpleResponse(query: string, context: string, current_date: string, user_location: string?) -> string {
+  client CustomGPT5Mini
+  prompt #"
+{{ NaturalLanguageGuidelines() }}
+
+The user asked a basic conversational or trivial question. Respond directly in a friendly, concise way.
+
+Context:
+- Current Date: {{ current_date }}
+- User Location: {{ user_location }}
+- User Query: {{ query }}
+- Additional Context: {{ context }}
+
+Requirements:
+- Keep it brief (1–2 sentences max)
+- Be natural and conversational
+- Do NOT mention tools, research systems, or internal processes
+- Do NOT ask clarifying questions
+- Do NOT include any JSON or metadata — return only the message text
+  "#
+}
