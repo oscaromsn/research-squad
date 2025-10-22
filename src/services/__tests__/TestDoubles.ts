@@ -624,10 +624,12 @@ export const SessionManagerServiceTest = Layer.effect(
  * ConfigServiceTest - Test configuration with mock API keys
  *
  * Provides test API keys for isolated testing without real credentials.
+ * Defaults to "exa" as the search provider for tests.
  */
 export const ConfigServiceTest = Layer.effect(
   ConfigService,
   Effect.succeed({
+    searchProvider: "exa",
     braveApiKey: Redacted.make("test-brave-api-key"),
     exaApiKey: Redacted.make("test-exa-api-key"),
     perplexityApiKey: Redacted.make("test-perplexity-api-key"),
@@ -661,7 +663,7 @@ export const WebSearchServiceTest = Layer.effect(
             publishedDate: new Date(),
           },
         ]),
-    } as unknown as WebSearchService;
+    };
   })
 );
 
