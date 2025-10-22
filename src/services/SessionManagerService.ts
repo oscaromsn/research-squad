@@ -1,4 +1,13 @@
-import { Chunk, DateTime, Effect, HashMap, Option, Ref } from "effect";
+import {
+  Chunk,
+  DateTime,
+  Effect,
+  HashMap,
+  Option,
+  Ref,
+  SubscriptionRef,
+  Stream,
+} from "effect";
 import type {
   AgentFinding,
   ResearchStrategy,
@@ -118,6 +127,13 @@ export interface SessionManagerContract {
     },
     never
   >;
+
+  /**
+   * Stream real-time status updates for a session
+   */
+  getSessionStatusStream: (
+    sessionId: SessionId
+  ) => Stream.Stream<SessionStatus, SessionNotFoundError>;
 }
 
 /**
@@ -161,6 +177,11 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
       );
       const sessionHistory = yield* Ref.make(Chunk.empty<ResearchSession>());
 
+      // Reactive status refs for streaming updates per session
+      const statusRefs = yield* Ref.make(
+        HashMap.empty<SessionId, SubscriptionRef.SubscriptionRef<SessionStatus>>()
+      );
+
       yield* Effect.logInfo("SessionManager initialized with Ref-based state");
 
       // Type assertion: Ensures production implementation matches contract
@@ -192,6 +213,15 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
 
             yield* Ref.update(activeSessions, (sessions) =>
               HashMap.set(sessions, session.sessionId, session)
+            );
+
+            // Initialize status stream for this session
+            const statusRef = yield* SubscriptionRef.make<SessionStatus>(
+              session.status
+            );
+            yield* Ref.update(
+              statusRefs,
+              (refs) => HashMap.set(refs, session.sessionId, statusRef)
             );
 
             yield* Effect.logInfo(
@@ -302,6 +332,15 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             yield* Ref.update(activeSessions, (sessions) =>
               HashMap.set(sessions, sessionId, updated)
             );
+
+            // Publish status to subscribers if present
+            const maybeStatusRef = HashMap.get(
+              yield* Ref.get(statusRefs),
+              sessionId
+            );
+            if (Option.isSome(maybeStatusRef)) {
+              yield* SubscriptionRef.set(maybeStatusRef.value, newStatus);
+            }
 
             yield* Effect.logDebug(
               `Session ${sessionId as string} status: ${updated.status}`
@@ -499,6 +538,20 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               Chunk.append(history, completed)
             );
 
+            // Publish terminal status and cleanup statusRef
+            const maybeStatusRef = HashMap.get(
+              yield* Ref.get(statusRefs),
+              sessionId
+            );
+            if (Option.isSome(maybeStatusRef)) {
+              // Ensure terminal status visible
+              yield* SubscriptionRef.set(maybeStatusRef.value, "completed");
+              // Cleanup
+              yield* Ref.update(statusRefs, (refs) =>
+                HashMap.remove(refs, sessionId)
+              );
+            }
+
             yield* Effect.logInfo(
               `Session completed: ${sessionId as string} - Duration: ${Math.round(totalDuration / 1000)}s`
             );
@@ -563,6 +616,18 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             yield* Ref.update(sessionHistory, (history) =>
               Chunk.append(history, failed)
             );
+
+            // Publish terminal status and cleanup statusRef
+            const maybeStatusRef = HashMap.get(
+              yield* Ref.get(statusRefs),
+              sessionId
+            );
+            if (Option.isSome(maybeStatusRef)) {
+              yield* SubscriptionRef.set(maybeStatusRef.value, "failed");
+              yield* Ref.update(statusRefs, (refs) =>
+                HashMap.remove(refs, sessionId)
+              );
+            }
 
             yield* Effect.logWarning(
               `Session failed: ${sessionId as string} - ${errorMessage}`
@@ -675,6 +740,27 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
               averageDuration,
             };
           }).pipe(Effect.withSpan("SessionManagerService.getSessionStats")),
+
+        /**
+         * Reactive status stream for a session
+         */
+        getSessionStatusStream: (
+          sessionId: SessionId
+        ): Stream.Stream<SessionStatus, SessionNotFoundError> =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const maybeStatusRef = HashMap.get(
+                yield* Ref.get(statusRefs),
+                sessionId
+              );
+              if (Option.isNone(maybeStatusRef)) {
+                return yield* Effect.fail(
+                  new SessionNotFoundError({ sessionId: sessionId as string })
+                );
+              }
+              return maybeStatusRef.value.changes;
+            })
+          ),
       };
 
       return service;

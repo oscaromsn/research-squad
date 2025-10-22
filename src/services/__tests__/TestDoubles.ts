@@ -8,7 +8,7 @@
  * with in-memory state and predictable behavior.
  */
 
-import { Chunk, DateTime, Effect, HashMap, Layer, Redacted, Ref } from "effect";
+import { Chunk, DateTime, Effect, HashMap, Layer, Redacted, Ref, Stream } from "effect";
 import type {
   AgentFinding,
   ResearchDecision,
@@ -612,6 +612,10 @@ export const SessionManagerServiceTest = Layer.effect(
             averageDuration: 0,
           };
         }),
+
+      // Minimal stub for streaming in tests (no real-time updates needed here)
+      getSessionStatusStream: (_sessionId: SessionId) =>
+        Stream.fromIterable<SessionStatus>([]),
     } satisfies SessionManagerContract as unknown as SessionManagerService;
   })
 );
@@ -959,6 +963,115 @@ export const MultiAgentOrchestratorServiceTest = Layer.effect(
               }
             )
           );
+        }),
+
+      // Start async pipeline and return the created session immediately
+      startStreamingQuery: (
+        queryText: string,
+        context = "",
+        options: Partial<OrchestrationOptions> = {}
+      ): Effect.Effect<ResearchSession, OrchestrationError | BamlExecutionError> =>
+        Effect.gen(function* () {
+          const opts = { ...DEFAULT_OPTIONS, ...options };
+          const currentDate = new Date().toISOString();
+
+          if (!queryText || queryText.trim().length === 0) {
+            return yield* Effect.fail(
+              new OrchestrationError({
+                phase: "validation",
+                reason: "Query text cannot be empty",
+                context: { queryText, userContext: context },
+              })
+            );
+          }
+
+          const session = yield* sessionManager.createSession(queryText, context);
+          const sessionId = session.sessionId;
+
+          const run = Effect.gen(function* () {
+            // Phase 1
+            yield* sessionManager.updateSessionStatus(sessionId, "planning");
+            const decision = yield* baml.determineResearchNeed(
+              queryText,
+              context,
+              currentDate
+            );
+            if (!decision.needs_research) {
+              return yield* handleSimpleResponse(
+                sessionManager,
+                sessionId,
+                decision.reasoning
+              );
+            }
+            const availableTools = yield* toolRouter.getAvailableTools;
+            const strategy = yield* baml.planResearchStrategy(
+              queryText,
+              context,
+              currentDate,
+              availableTools
+            );
+            const capped = {
+              ...strategy,
+              subagent_count: Math.min(strategy.subagent_count, opts.maxParallelSubagents),
+            };
+            yield* sessionManager.updateSessionStrategy(sessionId, capped);
+            const tasks = yield* baml.generateSubagentTasks(
+              capped,
+              queryText,
+              currentDate,
+              availableTools
+            );
+            yield* sessionManager.updateSessionStatus(sessionId, "executing");
+            const findings = yield* executeSubagentsParallel(
+              baml,
+              sessionManager,
+              sessionId,
+              tasks,
+              availableTools,
+              currentDate,
+              opts.maxParallelSubagents
+            );
+            yield* sessionManager.updateSessionStatus(sessionId, "synthesizing");
+            const report = yield* baml.synthesizeFindings(
+              findings,
+              capped,
+              queryText,
+              currentDate
+            );
+            const sources = extractSourcesFromFindings(findings);
+            const synthesizedResult = new SynthesizedResult({
+              answer: report,
+              key_findings: Chunk.toReadonlyArray(
+                Chunk.flatMap(Chunk.fromIterable(findings), (f) =>
+                  Chunk.fromIterable(f.key_facts)
+                )
+              ).slice(0, 20),
+              sources_used: sources.map((s) => s.url),
+              confidence_level: calculateAverageConfidence(findings),
+              methodology_notes: `[TEST] Multi-agent research using ${capped.query_type} approach with ${findings.length} agents`,
+              limitations: identifyLimitations(findings),
+            });
+            return yield* sessionManager.completeSession(
+              sessionId,
+              synthesizedResult,
+              findings
+            );
+          }).pipe(
+            Effect.catchAll((error) =>
+              Effect.gen(function* () {
+                const errorMessage = getErrorMessage(error);
+                yield* sessionManager.failSession(sessionId, errorMessage);
+                return yield* Effect.fail(
+                  new OrchestrationError({
+                    phase: "execution",
+                    reason: errorMessage,
+                  })
+                );
+              })
+            )
+          );
+          yield* Effect.forkDaemon(run);
+          return session;
         }),
     };
   })

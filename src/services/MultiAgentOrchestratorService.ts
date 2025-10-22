@@ -488,6 +488,129 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
               })
             );
           }),
+
+        /**
+         * Start research asynchronously and return immediately with the session.
+         *
+         * Runs the full pipeline in a background fiber while callers can
+         * subscribe to status updates via SessionManagerService.getSessionStatusStream.
+         * This keeps the orchestration logic consistent with processQuery.
+         */
+        startStreamingQuery: (
+          queryText: string,
+          context = "",
+          options: Partial<OrchestrationOptions> = {}
+        ): Effect.Effect<ResearchSession, OrchestrationError | BamlExecutionError> =>
+          Effect.gen(function* () {
+            const opts = { ...DEFAULT_OPTIONS, ...options };
+            const currentDate = new Date().toISOString();
+
+            if (!queryText || queryText.trim().length === 0) {
+              return yield* Effect.fail(
+                new OrchestrationError({
+                  phase: "validation",
+                  reason: "Query text cannot be empty",
+                  context: { queryText, userContext: context },
+                })
+              );
+            }
+
+            // Create session immediately and launch the pipeline in a scoped fiber
+            const session = yield* sessionManager.createSession(queryText, context);
+            const sessionId = session.sessionId;
+
+            const runPipeline = Effect.gen(function* () {
+              // Phase 1
+              const decision = yield* determineResearchNeed(
+                baml,
+                sessionManager,
+                queryText,
+                context,
+                currentDate,
+                sessionId
+              );
+
+              if (!decision.needs_research) {
+                yield* Effect.logInfo("Simple query - no full research needed");
+                return yield* handleSimpleResponse(
+                  sessionManager,
+                  sessionId,
+                  decision.reasoning
+                );
+              }
+
+              // Phase 2
+              const strategy = yield* planResearch(
+                baml,
+                sessionManager,
+                toolRouter,
+                queryText,
+                context,
+                currentDate,
+                sessionId,
+                opts.maxParallelSubagents
+              );
+
+              // Phase 3
+              const availableTools = yield* toolRouter.getAvailableTools;
+              const tasks = yield* generateResearchTasks(
+                baml,
+                strategy,
+                queryText,
+                currentDate,
+                availableTools
+              );
+
+              // Phase 4
+              yield* sessionManager.updateSessionStatus(sessionId, "executing");
+              const findings = yield* executeSubagentsParallel(
+                baml,
+                sessionManager,
+                sessionId,
+                tasks,
+                availableTools,
+                currentDate,
+                opts.maxParallelSubagents
+              );
+
+              // Phase 5 & 6
+              return yield* synthesizeResearch(
+                baml,
+                sessionManager,
+                findings,
+                strategy,
+                queryText,
+                currentDate,
+                sessionId
+              );
+            }).pipe(
+              Effect.catchAll((error) =>
+                Effect.gen(function* () {
+                  // Convert errors to failed session and finish
+                  const errorMessage = getErrorMessage(error);
+                  yield* sessionManager.failSession(sessionId, errorMessage);
+                  return yield* Effect.fail(
+                    new OrchestrationError({
+                      phase: "execution",
+                      reason: errorMessage,
+                      context: { sessionId: sessionId as string },
+                    })
+                  );
+                })
+              ),
+              Effect.withSpan("MultiAgentOrchestratorService.startStreamingQuery", {
+                attributes: {
+                  query: queryText.slice(0, 100),
+                  sessionId: sessionId as string,
+                },
+              })
+            );
+
+            // Run in background (daemon fiber, no Scope requirement for callers)
+            yield* Effect.forkDaemon(runPipeline);
+
+            return session;
+          }),
       };
     }),
   }
