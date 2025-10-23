@@ -1,5 +1,6 @@
 import { Effect, ParseResult, Schema, Stream } from "effect";
 import { b } from "../../baml_client/index.js";
+import type { partial_types } from "../../baml_client/partial_types.js";
 import type {
   AgentFinding,
   ResearchAction,
@@ -8,7 +9,6 @@ import type {
   ResearchStrategy,
   SubagentTask,
 } from "../../baml_client/types.js";
-import type { partial_types } from "../../baml_client/partial_types.js";
 import { BamlExecutionError, BamlParseError } from "../domain/errors.js";
 import { llmRetry } from "../infrastructure/retry-policies.js";
 
@@ -67,7 +67,10 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           strategy: ResearchStrategy,
           originalQuery: string,
           currentDate: string
-        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+        ): Effect.Effect<
+          Stream.Stream<string, BamlExecutionError>,
+          BamlExecutionError
+        > =>
           Effect.gen(function* () {
             const iterable = yield* Effect.try({
               try: () =>
@@ -102,7 +105,8 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 } else {
                   let i = 0;
                   const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
+                    i++;
                   delta = cur.slice(i);
                 }
                 return [delta, cur] as const;
@@ -139,7 +143,8 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 else {
                   let i = 0;
                   const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
+                    i++;
                   delta = cur.slice(i);
                 }
                 if (delta.length > 0) process.stdout.write(delta);
@@ -171,7 +176,10 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
             previousClarifications?: string | null;
             userResponses?: string | null;
           }
-        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+        ): Effect.Effect<
+          Stream.Stream<string, BamlExecutionError>,
+          BamlExecutionError
+        > =>
           Effect.gen(function* () {
             const {
               userLocation = "Vienna, Austria",
@@ -238,7 +246,13 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           userLocation: string | null = "Vienna, Austria"
         ): Effect.Effect<string, BamlExecutionError> =>
           Effect.tryPromise({
-            try: () => b.GenerateSimpleResponse(query, context, currentDate, userLocation),
+            try: () =>
+              b.GenerateSimpleResponse(
+                query,
+                context,
+                currentDate,
+                userLocation
+              ),
             catch: (error) =>
               new BamlExecutionError({
                 functionName: "GenerateSimpleResponse",
@@ -252,7 +266,10 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           context: string,
           currentDate: string,
           userLocation: string | null = "Vienna, Austria"
-        ): Effect.Effect<Stream.Stream<string, BamlExecutionError>, BamlExecutionError> =>
+        ): Effect.Effect<
+          Stream.Stream<string, BamlExecutionError>,
+          BamlExecutionError
+        > =>
           Effect.gen(function* () {
             const iterable = yield* Effect.try({
               try: () =>
@@ -286,7 +303,8 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 } else {
                   let i = 0;
                   const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
+                    i++;
                   delta = cur.slice(i);
                 }
                 return [delta, cur] as const;
@@ -336,7 +354,9 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           query: string,
           currentDate: string,
           availableTools: ReadonlyArray<string>,
-          onPartial: (p: ReadonlyArray<partial_types.SubagentTask>) => Effect.Effect<void>
+          onPartial: (
+            p: ReadonlyArray<partial_types.SubagentTask>
+          ) => Effect.Effect<void>
         ): Effect.Effect<ReadonlyArray<SubagentTask>, BamlExecutionError> =>
           Effect.tryPromise({
             try: async () => {
@@ -418,7 +438,8 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
                 else {
                   let i = 0;
                   const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
+                    i++;
                   delta = cur.slice(i);
                 }
                 if (delta.length > 0) process.stdout.write(delta);
@@ -507,7 +528,9 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
               Effect.retry(llmRetry)
             );
 
-            yield* Effect.logDebug(`Main agent decided action: ${action.action}`);
+            yield* Effect.logDebug(
+              `Main agent decided action: ${action.action}`
+            );
             return action;
           }).pipe(
             Effect.withSpan("BamlClientService.processUserQuery", {

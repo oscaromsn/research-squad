@@ -19,7 +19,7 @@ import { SessionManagerService } from "../services/SessionManagerService.js";
 /**
  * Typed error used for graceful exit from the REPL loop
  */
-class UserExit extends Data.TaggedError("UserExit")<{}> {}
+class UserExit extends Data.TaggedError("UserExit")<Record<string, never>> {}
 
 /**
  * Prompt the user for input. Returns non-empty string or fails with UserExit
@@ -34,7 +34,7 @@ function getUserInput() {
       const userInput = yield* Prompt.text({ message: chalk.cyan("> ") });
       const trimmed = userInput.trim();
       if (trimmed.toLowerCase() === "exit") {
-        return yield* Effect.fail(new UserExit());
+        return yield* Effect.fail(new UserExit({}));
       }
       if (trimmed.length === 0) {
         continue;
@@ -111,9 +111,11 @@ const handleResearchAction = (
 
     // Full research branch
     if (action.action === "launch_research") {
-
       // Launch async pipeline and stream status updates
-      const session = yield* orchestrator.startStreamingQuery(query, conversationContext);
+      const session = yield* orchestrator.startStreamingQuery(
+        query,
+        conversationContext
+      );
       const statusStream = sessionManager.getSessionStatusStream(
         session.sessionId
       );
@@ -122,53 +124,53 @@ const handleResearchAction = (
       );
 
       // Start progress printing concurrently (ignore 'init' events)
-      yield* progressStream.pipe(
-        Stream.filter((e) => (e as any).type !== "init"),
-        Stream.runForEach((e) =>
-          Effect.sync(() => {
-            switch ((e as any).type) {
-              case "plan_update":
-                console.log(`📋 ${((e as any).text)}`);
-                break;
-              case "task_declared":
-                console.log(
-                  `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                );
-                if ((e as any).expectedOutput) {
+      yield* progressStream
+        .pipe(
+          Stream.filter((e) => (e as any).type !== "init"),
+          Stream.runForEach((e) =>
+            Effect.sync(() => {
+              switch ((e as any).type) {
+                case "plan_update":
+                  console.log(`📋 ${(e as any).text}`);
+                  break;
+                case "task_declared":
                   console.log(
-                    `   ↳ expected: ${((e as any).expectedOutput)}`
+                    `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
                   );
-                }
-                break;
-              case "agent_progress":
-                console.log(
-                  `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                );
-                break;
-              case "tool_call":
-                console.log(
-                  `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool} ${(e as any).summary ?? ""}`
-                );
-                break;
-              case "started":
-                console.log(
-                  `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                );
-                break;
-              case "completed":
-                console.log(
-                  `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                );
-                break;
-              case "failed":
-                console.log(
-                  `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
-                );
-                break;
-            }
-          })
+                  if ((e as any).expectedOutput) {
+                    console.log(`   ↳ expected: ${(e as any).expectedOutput}`);
+                  }
+                  break;
+                case "agent_progress":
+                  console.log(
+                    `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                  );
+                  break;
+                case "tool_call":
+                  console.log(
+                    `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool} ${(e as any).summary ?? ""}`
+                  );
+                  break;
+                case "started":
+                  console.log(
+                    `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                  );
+                  break;
+                case "completed":
+                  console.log(
+                    `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                  );
+                  break;
+                case "failed":
+                  console.log(
+                    `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                  );
+                  break;
+              }
+            })
+          )
         )
-      ).pipe(Effect.forkDaemon);
+        .pipe(Effect.forkDaemon);
 
       // Tap updates for friendly progress and stop when terminal status is seen
       yield* statusStream.pipe(
@@ -223,7 +225,7 @@ export const runRepl = Effect.gen(function* () {
   const baml = yield* BamlClientService;
 
   // Banner
-  yield* Console.log(chalk.bold.blue("\n" + "=".repeat(70)));
+  yield* Console.log(chalk.bold.blue(`\n${"=".repeat(70)}`));
   yield* Console.log(
     chalk.bold.blue("  🔬 RESEARCH SQUAD - Interactive Research Shell")
   );
@@ -255,7 +257,9 @@ export const runRepl = Effect.gen(function* () {
     // Convert decision to a ResearchAction-like shape for downstream handling
     const action = {
       action: decision.needs_research
-        ? (decision.requires_clarification ? "ask_clarifications" : "launch_research")
+        ? decision.requires_clarification
+          ? "ask_clarifications"
+          : "launch_research"
         : "simple_response",
       clarification_questions: decision.suggested_clarifications,
       research_command: decision.research_command ?? null,
@@ -264,7 +268,11 @@ export const runRepl = Effect.gen(function* () {
       user_intent: "",
     } as const;
 
-    const response = yield* handleResearchAction(action as any, userInput, conversationContext);
+    const response = yield* handleResearchAction(
+      action as any,
+      userInput,
+      conversationContext
+    );
 
     conversationContext += `\n\n[Agent Response]\n${response}`;
     yield* Effect.logDebug("Conversation context updated", {
@@ -274,21 +282,13 @@ export const runRepl = Effect.gen(function* () {
 
   // Effect.forever for loop control; exit gracefully on UserExit
   yield* Effect.forever(singleTurn).pipe(
-    Effect.catchAll((err) =>
+    Effect.catchTag("UserExit", () =>
       Effect.gen(function* () {
-        if (
-          typeof err === "object" &&
-          err &&
-          (err as any)._tag === "UserExit"
-        ) {
-          yield* Console.log(chalk.blue("\n" + "=".repeat(70)));
-          yield* Console.log(
-            chalk.blue("  👋 Thank you for using Research Squad!")
-          );
-          yield* Console.log(chalk.blue("=".repeat(70) + "\n"));
-          return;
-        }
-        return yield* Effect.fail(err as any);
+        yield* Console.log(chalk.blue(`\n${"=".repeat(70)}`));
+        yield* Console.log(
+          chalk.blue("  👋 Thank you for using Research Squad!")
+        );
+        yield* Console.log(chalk.blue(`${"=".repeat(70)}\n`));
       })
     )
   );

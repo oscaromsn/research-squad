@@ -13,7 +13,6 @@ import type {
   ResearchStrategy,
 } from "../../baml_client/types.js";
 import { SessionNotFoundError, SessionStateError } from "../domain/errors.js";
-import { ResearchLogService } from "../infrastructure/ResearchLogService.js";
 import {
   canTransitionTo,
   createNewSession,
@@ -22,6 +21,7 @@ import {
   type SessionStatus,
   type SynthesizedResult,
 } from "../domain/models/session.js";
+import { ResearchLogService } from "../infrastructure/ResearchLogService.js";
 
 /**
  * SessionManagerContract - Explicit service interface
@@ -171,8 +171,18 @@ export type AgentProgressEvent =
       expectedOutput?: string;
       keyQuestions?: string[];
     }
-  | { type: "agent_progress"; agentIndex: number; sourcesFound: number; facts: number }
-  | { type: "tool_call"; agentIndex: number; tool: string; summary?: string | undefined };
+  | {
+      type: "agent_progress";
+      agentIndex: number;
+      sourcesFound: number;
+      facts: number;
+    }
+  | {
+      type: "tool_call";
+      agentIndex: number;
+      tool: string;
+      summary?: string | undefined;
+    };
 
 /**
  * SessionManagerService - Concurrent-safe session lifecycle management
@@ -274,9 +284,11 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
             );
 
             // Initialize agent progress stream with an 'init' event
-            const progressRef = yield* SubscriptionRef.make<AgentProgressEvent>({
-              type: "init",
-            });
+            const progressRef = yield* SubscriptionRef.make<AgentProgressEvent>(
+              {
+                type: "init",
+              }
+            );
             yield* Ref.update(progressRefs, (refs) =>
               HashMap.set(refs, session.sessionId, progressRef)
             );
@@ -872,7 +884,10 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
           event: AgentProgressEvent
         ): Effect.Effect<void, SessionNotFoundError> =>
           Effect.gen(function* () {
-            const maybeRef = HashMap.get(yield* Ref.get(progressRefs), sessionId);
+            const maybeRef = HashMap.get(
+              yield* Ref.get(progressRefs),
+              sessionId
+            );
             if (Option.isNone(maybeRef)) {
               return yield* Effect.fail(
                 new SessionNotFoundError({ sessionId: sessionId as string })

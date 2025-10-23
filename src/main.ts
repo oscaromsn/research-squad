@@ -40,7 +40,13 @@ const run = Command.run(cli, {
 // Using slice(2) can break subcommand parsing in some runtimes (e.g., Bun).
 const main = run(process.argv).pipe(
   // Provide complete application layer (single provide call)
-  Effect.provide(Layer.mergeAll(MainLayer, NodeContext.layer, Logger.minimumLogLevel(LogLevel.Error)))
+  Effect.provide(
+    Layer.mergeAll(
+      MainLayer,
+      NodeContext.layer,
+      Logger.minimumLogLevel(LogLevel.Error)
+    )
+  )
 );
 
 /**

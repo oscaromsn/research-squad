@@ -16,4 +16,3 @@ if (!process.env.BAML_PRETTY) {
 if (!process.env.BAML_INTERACTIVE) {
   process.env.BAML_INTERACTIVE = "0";
 }
-

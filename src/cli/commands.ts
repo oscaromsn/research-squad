@@ -75,7 +75,10 @@ export const queryCommand = Command.make(
         );
         return;
       }
-      if (decision.requires_clarification && decision.suggested_clarifications.length > 0) {
+      if (
+        decision.requires_clarification &&
+        decision.suggested_clarifications.length > 0
+      ) {
         for (const q of decision.suggested_clarifications) {
           yield* Console.log(q);
         }
@@ -101,48 +104,50 @@ export const queryCommand = Command.make(
         );
 
         // Print per-agent progress concurrently
-        yield* progress$.pipe(
-          Stream.filter((e) => (e as any).type !== "init"),
-          Stream.runForEach((e) =>
-            Effect.sync(() => {
-              switch ((e as any).type) {
-                case "plan_update":
-                  console.log(`📋 ${((e as any).text)}`);
-                  break;
-                case "task_declared":
-                  console.log(
-                    `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                  );
-                  break;
-                case "agent_progress":
-                  console.log(
-                    `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                  );
-                  break;
-                case "tool_call":
-                  console.log(
-                    `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool}`
-                  );
-                  break;
-                case "started":
-                  console.log(
-                    `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                  );
-                  break;
-                case "completed":
-                  console.log(
-                    `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                  );
-                  break;
-                case "failed":
-                  console.log(
-                    `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
-                  );
-                  break;
-              }
-            })
+        yield* progress$
+          .pipe(
+            Stream.filter((e) => (e as any).type !== "init"),
+            Stream.runForEach((e) =>
+              Effect.sync(() => {
+                switch ((e as any).type) {
+                  case "plan_update":
+                    console.log(`📋 ${(e as any).text}`);
+                    break;
+                  case "task_declared":
+                    console.log(
+                      `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                    );
+                    break;
+                  case "agent_progress":
+                    console.log(
+                      `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                    );
+                    break;
+                  case "tool_call":
+                    console.log(
+                      `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool}`
+                    );
+                    break;
+                  case "started":
+                    console.log(
+                      `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                    );
+                    break;
+                  case "completed":
+                    console.log(
+                      `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                    );
+                    break;
+                  case "failed":
+                    console.log(
+                      `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                    );
+                    break;
+                }
+              })
+            )
           )
-        ).pipe(Effect.forkDaemon);
+          .pipe(Effect.forkDaemon);
         yield* status$.pipe(
           Stream.tap((s) => handleStatusUpdate(s)),
           Stream.filter((s) => s === "completed" || s === "failed"),
@@ -196,7 +201,9 @@ export const queryCommand = Command.make(
       } else {
         // Non-verbose: show a brief progress note, stream per-agent updates, then stream final answer during synthesis.
         yield* Console.log(
-          chalk.gray("\n🧠 Researching... you'll see the answer stream in a moment.\n")
+          chalk.gray(
+            "\n🧠 Researching... you'll see the answer stream in a moment.\n"
+          )
         );
 
         const started = yield* orchestrator.startStreamingQuery(
@@ -205,8 +212,12 @@ export const queryCommand = Command.make(
           { preDecision: decision, maxParallelSubagents: maxAgents }
         );
 
-        const status$ = sessionManager.getSessionStatusStream(started.sessionId);
-        const progress$ = sessionManager.getAgentProgressStream(started.sessionId);
+        const status$ = sessionManager.getSessionStatusStream(
+          started.sessionId
+        );
+        const progress$ = sessionManager.getAgentProgressStream(
+          started.sessionId
+        );
 
         // Print condensed per-agent updates to stderr to avoid mixing with streamed answer
         yield* progress$
@@ -237,12 +248,11 @@ export const queryCommand = Command.make(
           .pipe(Effect.forkDaemon);
 
         // Wait for terminal status; synthesis streaming happens in orchestrator
-        yield* status$
-          .pipe(
-            Stream.filter((s) => s === "completed" || s === "failed"),
-            Stream.take(1),
-            Stream.runDrain
-          );
+        yield* status$.pipe(
+          Stream.filter((s) => s === "completed" || s === "failed"),
+          Stream.take(1),
+          Stream.runDrain
+        );
       }
     })
 );
