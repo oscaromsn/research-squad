@@ -87,6 +87,9 @@ export function handleStatusUpdate(status: SessionStatus): Effect.Effect<void> {
  * - Respond directly when possible
  * - Show clarifications if needed
  * - Launch full research with live status streaming
+ *
+ * Uses Match.value for compile-time exhaustiveness checking and consistency
+ * with other parts of the codebase.
  */
 const handleResearchAction = (
   action: ResearchAction,
@@ -96,126 +99,137 @@ const handleResearchAction = (
   Effect.gen(function* () {
     const orchestrator = yield* MultiAgentOrchestratorService;
     const sessionManager = yield* SessionManagerService;
+    const baml = yield* BamlClientService;
 
-    // Clarification branch (show only the questions)
-    if (
-      action.action === "ask_clarifications" &&
-      action.clarification_questions &&
-      action.clarification_questions.length > 0
-    ) {
-      for (const q of action.clarification_questions) {
-        yield* Console.log(q);
-      }
-      return action.clarification_questions.join("\n");
-    }
+    return yield* Match.value(action).pipe(
+      // Clarification branch (show only the questions)
+      Match.when({ action: "ask_clarifications" }, (act) =>
+        Effect.gen(function* () {
+          if (
+            act.clarification_questions &&
+            act.clarification_questions.length > 0
+          ) {
+            for (const q of act.clarification_questions) {
+              yield* Console.log(q);
+            }
+            return act.clarification_questions.join("\n");
+          }
+          // If no questions, fall through to reasoning
+          yield* Console.log(act.reasoning);
+          return act.reasoning;
+        })
+      ),
+      // Full research branch
+      Match.when({ action: "launch_research" }, () =>
+        Effect.gen(function* () {
+          // Launch async pipeline and stream status updates
+          const session = yield* orchestrator.startStreamingQuery(
+            query,
+            conversationContext
+          );
+          const statusStream = sessionManager.getSessionStatusStream(
+            session.sessionId
+          );
+          const progressStream = sessionManager.getAgentProgressStream(
+            session.sessionId
+          );
 
-    // Full research branch
-    if (action.action === "launch_research") {
-      // Launch async pipeline and stream status updates
-      const session = yield* orchestrator.startStreamingQuery(
-        query,
-        conversationContext
-      );
-      const statusStream = sessionManager.getSessionStatusStream(
-        session.sessionId
-      );
-      const progressStream = sessionManager.getAgentProgressStream(
-        session.sessionId
-      );
-
-      // Start progress printing concurrently (ignore 'init' events)
-      yield* progressStream
-        .pipe(
-          Stream.filter((e) => (e as any).type !== "init"),
-          Stream.runForEach((e) =>
-            Effect.sync(() => {
-              switch ((e as any).type) {
-                case "plan_update":
-                  console.log(`📋 ${(e as any).text}`);
-                  break;
-                case "task_declared":
-                  console.log(
-                    `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                  );
-                  if ((e as any).expectedOutput) {
-                    console.log(`   ↳ expected: ${(e as any).expectedOutput}`);
+          // Start progress printing concurrently (ignore 'init' events)
+          yield* progressStream
+            .pipe(
+              Stream.filter((e) => (e as any).type !== "init"),
+              Stream.runForEach((e) =>
+                Effect.sync(() => {
+                  switch ((e as any).type) {
+                    case "plan_update":
+                      console.log(`📋 ${(e as any).text}`);
+                      break;
+                    case "task_declared":
+                      console.log(
+                        `🧩 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                      );
+                      if ((e as any).expectedOutput) {
+                        console.log(
+                          `   ↳ expected: ${(e as any).expectedOutput}`
+                        );
+                      }
+                      break;
+                    case "agent_progress":
+                      console.log(
+                        `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                      );
+                      break;
+                    case "tool_call":
+                      console.log(
+                        `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool} ${(e as any).summary ?? ""}`
+                      );
+                      break;
+                    case "started":
+                      console.log(
+                        `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
+                      );
+                      break;
+                    case "completed":
+                      console.log(
+                        `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
+                      );
+                      break;
+                    case "failed":
+                      console.log(
+                        `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
+                      );
+                      break;
                   }
-                  break;
-                case "agent_progress":
-                  console.log(
-                    `☑️  Agent ${(e as any).agentIndex}: ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                  );
-                  break;
-                case "tool_call":
-                  console.log(
-                    `🔧 Agent ${(e as any).agentIndex}: ${(e as any).tool} ${(e as any).summary ?? ""}`
-                  );
-                  break;
-                case "started":
-                  console.log(
-                    `🔎 Agent ${(e as any).agentIndex}: ${(e as any).taskName}`
-                  );
-                  break;
-                case "completed":
-                  console.log(
-                    `✅ Agent ${(e as any).agentIndex}: ${(e as any).taskName} — ${(e as any).sourcesFound} sources, ${(e as any).facts} facts`
-                  );
-                  break;
-                case "failed":
-                  console.log(
-                    `⚠️  Agent ${(e as any).agentIndex}: ${(e as any).taskName} failed`
-                  );
-                  break;
-              }
-            })
-          )
+                })
+              )
+            )
+            .pipe(Effect.forkDaemon);
+
+          // Tap updates for friendly progress and stop when terminal status is seen
+          yield* statusStream.pipe(
+            Stream.tap((s) => handleStatusUpdate(s)),
+            Stream.filter((s) => s === "completed" || s === "failed"),
+            Stream.take(1),
+            Stream.runDrain
+          );
+
+          // Fetch final session from history (completed/failed)
+          const history = yield* sessionManager.getSessionHistory();
+          const finalSession = history.find(
+            (s) => s.sessionId === session.sessionId
+          );
+
+          if (
+            finalSession &&
+            finalSession.status === "completed" &&
+            finalSession.synthesizedResult
+          ) {
+            // Orchestrator streamed the content already; avoid duplicate output
+            return finalSession.synthesizedResult.answer;
+          }
+          if (finalSession && finalSession.status === "failed") {
+            const errorMsg = finalSession.errorMessage || "Unknown error";
+            yield* Console.log(`Research failed: ${errorMsg}`);
+            return `Research failed: ${errorMsg}`;
+          }
+          return "Research completed without a final report.";
+        })
+      ),
+      // Direct response branch
+      Match.when({ action: "simple_response" }, () =>
+        baml.streamSimpleResponseToStdout(
+          query,
+          conversationContext,
+          new Date().toISOString()
         )
-        .pipe(Effect.forkDaemon);
-
-      // Tap updates for friendly progress and stop when terminal status is seen
-      yield* statusStream.pipe(
-        Stream.tap((s) => handleStatusUpdate(s)),
-        Stream.filter((s) => s === "completed" || s === "failed"),
-        Stream.take(1),
-        Stream.runDrain
-      );
-
-      // Fetch final session from history (completed/failed)
-      const history = yield* sessionManager.getSessionHistory();
-      const finalSession = history.find(
-        (s) => s.sessionId === session.sessionId
-      );
-
-      if (
-        finalSession &&
-        finalSession.status === "completed" &&
-        finalSession.synthesizedResult
-      ) {
-        // Orchestrator streamed the content already; avoid duplicate output
-        return finalSession.synthesizedResult.answer;
-      } else if (finalSession && finalSession.status === "failed") {
-        const errorMsg = finalSession.errorMessage || "Unknown error";
-        yield* Console.log(`Research failed: ${errorMsg}`);
-        return `Research failed: ${errorMsg}`;
-      } else {
-        return "Research completed without a final report.";
-      }
-    }
-
-    // Direct response branch
-    if (action.action === "simple_response") {
-      const baml = yield* BamlClientService;
-      const final = yield* baml.streamSimpleResponseToStdout(
-        query,
-        conversationContext,
-        new Date().toISOString()
-      );
-      return final;
-    }
-
-    // Fallback: print reasoning
-    yield* Console.log(action.reasoning);
-    return action.reasoning;
+      ),
+      // Fallback: print reasoning
+      // Note: This case should be unreachable if all action types are covered,
+      // but we keep it for safety in case BAML adds new action types
+      Match.orElse(() =>
+        Console.log(action.reasoning).pipe(Effect.as(action.reasoning))
+      )
+    );
   });
 
 /**
