@@ -1,4 +1,4 @@
-import { Schema } from "@effect/schema";
+import { Schema, TreeFormatter } from "@effect/schema";
 import { Context, Effect, Layer, Redacted } from "effect";
 import { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
@@ -136,11 +136,11 @@ export const ExaSearchServiceLive = Layer.effect(
             rawResponse
           ).pipe(
             Effect.mapError(
-              (error) =>
+              (parseError) =>
                 new ToolRoutingError({
                   toolName: "web_search",
                   reason: "execution_failed",
-                  details: `Exa API response validation failed: ${String(error)}`,
+                  details: `Exa API response validation failed: ${TreeFormatter.formatErrorSync(parseError)}`,
                 })
             )
           );
