@@ -43,6 +43,7 @@ import type {
   WebFetchInput,
   WebSearchInput,
 } from "../../domain/models/tool-inputs.js";
+import type { ToolMetadata } from "../../domain/models/tools.js";
 import { BamlClientService } from "../BamlClientService.js";
 import { ConfigService } from "../ConfigService.js";
 import {
@@ -58,7 +59,6 @@ import {
 } from "../MultiAgentOrchestratorService.js";
 import type { SessionManagerContract } from "../SessionManagerService.js";
 import { SessionManagerService } from "../SessionManagerService.js";
-import type { ToolMetadata } from "../ToolRouterService.js";
 import { ToolRouterService } from "../ToolRouterService.js";
 import { WebFetchService } from "../WebFetchService.js";
 import { WebSearchService } from "../WebSearchService.js";
@@ -729,11 +729,13 @@ export const ToolRouterServiceTest = Layer.effect(
 
       getToolInfo: (toolName: string) =>
         Effect.succeed({
+          // Test double: accepts any tool name for flexibility in testing
+          // Type assertion is intentional here to allow mock to be more permissive than production
           name: toolName,
           description: `Mock tool: ${toolName}`,
           requiresAuth: false,
           category: "web" as const,
-        } satisfies ToolMetadata),
+        } as ToolMetadata),
 
       routeToolCall: (_toolName: string, _input: unknown) =>
         Effect.succeed({ success: true, result: "Mock tool execution result" }),

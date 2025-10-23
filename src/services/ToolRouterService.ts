@@ -11,6 +11,7 @@ import {
   WebFetchInput,
   WebSearchInput,
 } from "../domain/models/tool-inputs.js";
+import { TOOL_REGISTRY, type ToolMetadata } from "../domain/models/tools.js";
 import { parseSchema } from "../domain/schema-utils.js";
 import { WebFetchService } from "./WebFetchService.js";
 import {
@@ -18,16 +19,6 @@ import {
   WebSearchService,
   WebSearchServiceLive,
 } from "./WebSearchService.js";
-
-/**
- * Tool metadata for agent introspection
- */
-export interface ToolMetadata {
-  readonly name: string;
-  readonly description: string;
-  readonly requiresAuth: boolean;
-  readonly category: "web" | "internal" | "coordination";
-}
 
 /**
  * ToolRouterService - Routes tool calls to appropriate service implementations
@@ -73,65 +64,6 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
       const webSearch = yield* WebSearchService; // ✅ Now declared in dependencies
       const webFetch = yield* WebFetchService; // ✅ Declared in dependencies
 
-      // Define tool metadata registry
-      const toolMetadata: ReadonlyArray<ToolMetadata> = [
-        {
-          name: "web_search",
-          description:
-            "Search the web using configured search provider (Brave, Exa, Tavily, or Perplexity)",
-          requiresAuth: false,
-          category: "web",
-        },
-        {
-          name: "web_fetch",
-          description: "Fetch complete webpage content from a URL",
-          requiresAuth: false,
-          category: "web",
-        },
-        {
-          name: "run_blocking_subagent",
-          description: "Spawn a subagent to handle a research subtask",
-          requiresAuth: false,
-          category: "coordination",
-        },
-        {
-          name: "complete_task",
-          description: "Mark current research task as complete with results",
-          requiresAuth: false,
-          category: "coordination",
-        },
-        {
-          name: "launch_extended_search_task",
-          description: "Launch a long-running research task",
-          requiresAuth: false,
-          category: "coordination",
-        },
-        {
-          name: "google_drive_search",
-          description: "Search internal Google Drive documents",
-          requiresAuth: true,
-          category: "internal",
-        },
-        {
-          name: "gmail_search",
-          description: "Search Gmail for relevant emails",
-          requiresAuth: true,
-          category: "internal",
-        },
-        {
-          name: "gcal_search",
-          description: "Search Google Calendar for events",
-          requiresAuth: true,
-          category: "internal",
-        },
-        {
-          name: "slack_search",
-          description: "Search Slack conversations and channels",
-          requiresAuth: true,
-          category: "internal",
-        },
-      ];
-
       return {
         /**
          * Get list of available tool names
@@ -139,7 +71,7 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
          * @returns Array of tool names that can be called
          */
         getAvailableTools: Effect.succeed(
-          toolMetadata.map((tool) => tool.name)
+          TOOL_REGISTRY.map((tool) => tool.name)
         ),
 
         /**
@@ -147,7 +79,7 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
          *
          * @returns Array of tool metadata objects
          */
-        getToolMetadata: Effect.succeed(toolMetadata),
+        getToolMetadata: Effect.succeed(TOOL_REGISTRY),
 
         /**
          * Get metadata for a specific tool
@@ -158,7 +90,7 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
         getToolInfo: (
           toolName: string
         ): Effect.Effect<ToolMetadata, ToolRoutingError> => {
-          const tool = toolMetadata.find((t) => t.name === toolName);
+          const tool = TOOL_REGISTRY.find((t) => t.name === toolName);
           if (!tool) {
             return Effect.fail(
               new ToolRoutingError({
