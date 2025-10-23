@@ -47,21 +47,21 @@ export class ResearchLogService extends Effect.Service<ResearchLogService>()(
         const ts = new Date().toISOString();
         const lineWithTimestamp = `[${ts}] ${line}\n`;
 
-        return fs.readFileString(file).pipe(
-          Effect.flatMap((content) =>
-            fs.writeFileString(file, content + lineWithTimestamp)
+        return fs.exists(file).pipe(
+          Effect.flatMap((exists) =>
+            exists
+              ? fs
+                  .readFileString(file)
+                  .pipe(
+                    Effect.flatMap((content) =>
+                      fs.writeFileString(file, content + lineWithTimestamp)
+                    )
+                  )
+              : fs.writeFileString(file, lineWithTimestamp)
           ),
-          Effect.catchAll((_error) => {
-            // If file doesn't exist yet, create it with the line
-            return fs.writeFileString(file, lineWithTimestamp).pipe(
-              Effect.catchAll((writeError) =>
-                Effect.logWarning("Failed to write log file", {
-                  error: writeError,
-                  file,
-                })
-              )
-            );
-          })
+          Effect.catchAll((error) =>
+            Effect.logWarning("Failed to write to log file", { error, file })
+          )
         );
       }
 
@@ -122,7 +122,7 @@ export class ResearchLogService extends Effect.Service<ResearchLogService>()(
             if (footer) {
               yield* appendLine(file, footer);
             }
-            yield* appendLine(file, `SESSION CLOSED`);
+            yield* appendLine(file, "SESSION CLOSED");
           }),
       } as const;
 
