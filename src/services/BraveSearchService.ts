@@ -1,8 +1,37 @@
+import { Schema, TreeFormatter } from "@effect/schema";
 import { Context, Effect, Layer, Redacted } from "effect";
 import { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
 import { ConfigService } from "./ConfigService.js";
 import type { IWebSearchService, WebSearchResult } from "./WebSearchService.js";
+
+// ============================================================================
+// BRAVE API RESPONSE SCHEMAS
+// ============================================================================
+
+/**
+ * Schema for individual Brave search result
+ */
+const BraveResultSchema = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  age: Schema.optional(Schema.String),
+});
+
+/**
+ * Schema for Brave API response structure
+ *
+ * Based on Brave Search API v1 documentation:
+ * https://api.search.brave.com/app/documentation/web-search/get-started
+ */
+const BraveApiResponseSchema = Schema.Struct({
+  web: Schema.optional(
+    Schema.Struct({
+      results: Schema.Array(BraveResultSchema),
+    })
+  ),
+});
 
 /**
  * BraveSearchService - Qualified tag for Brave Search implementation
@@ -71,7 +100,7 @@ export const BraveSearchServiceLive = Layer.effect(
           }
 
           // Execute Brave Search API call
-          const results = yield* Effect.tryPromise({
+          const rawResponse = yield* Effect.tryPromise({
             try: async () => {
               const response = await fetch(
                 `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(input.query)}&count=10`,
@@ -99,8 +128,22 @@ export const BraveSearchServiceLive = Layer.effect(
               }),
           });
 
-          // Transform API response to our domain model
-          return transformBraveResults(results);
+          // Validate API response against schema
+          const validatedResponse = yield* Schema.decodeUnknown(
+            BraveApiResponseSchema
+          )(rawResponse).pipe(
+            Effect.mapError(
+              (parseError) =>
+                new ToolRoutingError({
+                  toolName: "web_search",
+                  reason: "execution_failed",
+                  details: `Brave API response validation failed: ${TreeFormatter.formatErrorSync(parseError)}`,
+                })
+            )
+          );
+
+          // Transform validated API response to our domain model
+          return transformBraveResults(validatedResponse);
         }).pipe(
           Effect.withSpan("BraveSearchService.search", {
             attributes: {
@@ -129,17 +172,28 @@ export const BraveSearchServiceLive = Layer.effect(
 // ============================================================================
 
 /**
- * Transform Brave API response to our domain model
+ * Transform validated Brave API response to our domain model
+ *
+ * @param braveResponse - Validated response from Brave Search API
+ * @returns Array of WebSearchResult in our domain model format
  */
-function transformBraveResults(braveResponse: any): WebSearchResult[] {
-  const results = braveResponse?.web?.results || [];
+function transformBraveResults(
+  braveResponse: Schema.Schema.Type<typeof BraveApiResponseSchema>
+): WebSearchResult[] {
+  const results = braveResponse.web?.results ?? [];
 
-  return results.map((result: any) => ({
-    title: result.title || "Untitled",
-    url: result.url || "",
-    snippet: result.description || "",
-    publishedDate: result.age ? new Date(result.age) : undefined,
-  }));
+  return results.map((result) => {
+    const baseResult = {
+      title: result.title ?? "Untitled",
+      url: result.url ?? "",
+      snippet: result.description ?? "",
+    };
+
+    // Only include publishedDate if age is present (respects exactOptionalPropertyTypes)
+    return result.age
+      ? { ...baseResult, publishedDate: new Date(result.age) }
+      : baseResult;
+  });
 }
 
 /**
