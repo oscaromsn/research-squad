@@ -25,6 +25,7 @@
  * - Enables easy testing with different layers
  */
 
+import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { Layer } from "effect";
 import { MetricsService } from "../infrastructure/metrics.js";
 import { ResearchLogService } from "../infrastructure/ResearchLogService.js";
@@ -81,10 +82,15 @@ import {
  * Multiple `Effect.provide` calls break memoization and create separate scopes.
  */
 
+// 0. Platform Layer - Core platform services (FileSystem, Path) from @effect/platform-node
+const PlatformLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
+
 // 1. Foundation Layer - Services with explicit dependency provisioning
 // SessionManager depends on ResearchLogService for logging.
+// ResearchLogService depends on FileSystem and Path from platform layer.
 const SessionLayer = SessionManagerService.Default.pipe(
-  Layer.provideMerge(ResearchLogService.Default)
+  Layer.provideMerge(ResearchLogService.Default),
+  Layer.provide(PlatformLayer)
 );
 
 const FoundationLayer = Layer.mergeAll(
