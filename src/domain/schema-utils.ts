@@ -94,19 +94,18 @@ export const parseBamlOutput = <A, I, R>(
   functionName: string,
   schema: Schema.Schema<A, I, R>,
   rawOutput: unknown
-): Effect.Effect<A, never, R> => {
-  return Schema.decodeUnknown(schema)(rawOutput).pipe(
-    Effect.catchAll((parseError) =>
-      Effect.die(
+): Effect.Effect<A, never, R> =>
+  Schema.decodeUnknown(schema)(rawOutput).pipe(
+    Effect.mapError(
+      (parseError) =>
         new BamlParseError({
           functionName,
           rawOutput,
           parseError,
         })
-      )
-    )
+    ),
+    Effect.orDie
   );
-};
 
 /**
  * Validate data against a schema without parsing
@@ -145,19 +144,17 @@ export const validateSchema = <A, I, R>(schema: Schema.Schema<A, I, R>) => {
  * });
  * ```
  */
-export const getValidationErrors = <A, I, R>(
-  schema: Schema.Schema<A, I, R>
-) => {
-  return (input: unknown): Effect.Effect<ReadonlyArray<string>, never, R> => {
-    return Schema.decodeUnknown(schema)(input).pipe(
-      Effect.as([]),
-      Effect.catchAll((error) => {
-        const formatted = ParseResult.TreeFormatter.formatErrorSync(error);
-        return Effect.succeed([formatted]);
+export const getValidationErrors =
+  <A, I, R>(schema: Schema.Schema<A, I, R>) =>
+  (input: unknown): Effect.Effect<ReadonlyArray<string>, never, R> =>
+    Schema.decodeUnknown(schema)(input).pipe(
+      Effect.match({
+        onFailure: (error) => [
+          ParseResult.TreeFormatter.formatErrorSync(error),
+        ],
+        onSuccess: () => [],
       })
     );
-  };
-};
 
 // ============================================================================
 // ARRAY PARSING UTILITIES
