@@ -1,5 +1,7 @@
-import type { ValidationResult } from "../../core/schemas/index.js";
+import type { ValidationResults } from "../../core/schemas/index.js";
 import type { ParsedToolCall } from "../parsers/json-parser.effect.js";
+
+type ValidationResult = ValidationResults.ValidationResult;
 
 // ============================================================================
 // STATISTICAL ANALYSIS TYPES

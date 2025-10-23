@@ -1,11 +1,13 @@
 import chalk from "chalk";
-import type { ValidationResult } from "../../core/schemas/index.js";
+import type { ValidationResults } from "../../core/schemas/index.js";
 import type {
   OverallStatistics,
   ToolStatistics,
 } from "../analyzers/stats-analyzer";
 import type { HarParseResult } from "../parsers/har-parser.effect";
 import type { JsonParseResult } from "../parsers/json-parser.effect";
+
+type ValidationResult = ValidationResults.ValidationResult;
 
 // ============================================================================
 // CONSOLE REPORTER CLASS

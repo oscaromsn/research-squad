@@ -7,13 +7,15 @@
 
 import { FileSystem, Path } from "@effect/platform";
 import { Effect } from "effect";
-import type { ValidationResult } from "../../core/schemas/index.js";
+import type { ValidationResults } from "../../core/schemas/index.js";
 import type {
   OverallStatistics,
   ToolStatistics,
 } from "../analyzers/stats-analyzer.js";
 import type { HarParseResult } from "../parsers/har-parser.effect.js";
 import type { JsonParseResult } from "../parsers/json-parser.effect.js";
+
+type ValidationResult = ValidationResults.ValidationResult;
 
 // ============================================================================
 // JSON REPORT INTERFACES
