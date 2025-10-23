@@ -626,8 +626,7 @@ export const SessionManagerServiceTest = Layer.effect(
       getSessionStatusStream: (_sessionId: SessionId) =>
         Stream.fromIterable<SessionStatus>([]),
       publishAgentProgress: (_sid, _event) => Effect.void,
-      getAgentProgressStream: (_sid: SessionId) =>
-        Stream.fromIterable<any>([]),
+      getAgentProgressStream: (_sid: SessionId) => Stream.fromIterable<any>([]),
     } satisfies SessionManagerContract as unknown as SessionManagerService;
   })
 );
@@ -641,6 +640,9 @@ export const SessionManagerServiceTest = Layer.effect(
  *
  * Provides test API keys for isolated testing without real credentials.
  * Defaults to "exa" as the search provider for tests.
+ *
+ * Note: Uses `satisfies AppConfig` to ensure type safety, then casts to ConfigService
+ * because Effect.Service adds internal tags that aren't directly constructible.
  */
 export const ConfigServiceTest = Layer.effect(
   ConfigService,
@@ -653,7 +655,7 @@ export const ConfigServiceTest = Layer.effect(
     anthropicApiKey: Redacted.make("test-anthropic-api-key"),
     openaiApiKey: undefined,
     googleApiKey: undefined,
-  } as unknown as ConfigService)
+  } satisfies import("../ConfigService.js").AppConfig as unknown as ConfigService)
 );
 
 // ============================================================================

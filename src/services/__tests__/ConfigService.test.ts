@@ -7,7 +7,7 @@
 
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
-import { ConfigService } from "../ConfigService.js";
+import { type AppConfig, ConfigService } from "../ConfigService.js";
 
 describe("ConfigService", () => {
   describe("Contract Tests", () => {
@@ -112,11 +112,15 @@ describe("ConfigService", () => {
  *
  * This is the idiomatic Effect pattern for testing services with dependencies.
  * Instead of mocking individual methods, we provide a complete Layer implementation.
+ *
+ * Note: We use `satisfies AppConfig` to ensure type safety, then cast to ConfigService
+ * because Effect.Service adds internal tags that aren't directly constructible.
  */
 function createTestConfigLayer(): Layer.Layer<ConfigService> {
   return Layer.effect(
     ConfigService,
     Effect.succeed({
+      searchProvider: "exa",
       braveApiKey: Redacted.make("test-brave-key"),
       exaApiKey: Redacted.make("test-exa-key"),
       perplexityApiKey: Redacted.make("test-perplexity-key"),
@@ -124,7 +128,7 @@ function createTestConfigLayer(): Layer.Layer<ConfigService> {
       anthropicApiKey: Redacted.make("test-anthropic-key"),
       openaiApiKey: undefined,
       googleApiKey: undefined,
-    } as unknown as ConfigService)
+    } satisfies AppConfig as ConfigService)
   );
 }
 
@@ -135,6 +139,7 @@ function createEmptyBraveKeyConfigLayer(): Layer.Layer<ConfigService> {
   return Layer.effect(
     ConfigService,
     Effect.succeed({
+      searchProvider: "exa",
       braveApiKey: Redacted.make(""), // Empty for mock mode
       exaApiKey: Redacted.make("test-exa-key"),
       perplexityApiKey: Redacted.make("test-perplexity-key"),
@@ -142,7 +147,7 @@ function createEmptyBraveKeyConfigLayer(): Layer.Layer<ConfigService> {
       anthropicApiKey: Redacted.make("test-anthropic-key"),
       openaiApiKey: undefined,
       googleApiKey: undefined,
-    } as unknown as ConfigService)
+    } satisfies AppConfig as ConfigService)
   );
 }
 
@@ -153,6 +158,7 @@ function createOpenAIOnlyConfigLayer(): Layer.Layer<ConfigService> {
   return Layer.effect(
     ConfigService,
     Effect.succeed({
+      searchProvider: "exa",
       braveApiKey: Redacted.make(""),
       exaApiKey: Redacted.make(""),
       perplexityApiKey: Redacted.make(""),
@@ -160,7 +166,7 @@ function createOpenAIOnlyConfigLayer(): Layer.Layer<ConfigService> {
       anthropicApiKey: undefined,
       openaiApiKey: Redacted.make("test-openai-key"),
       googleApiKey: undefined,
-    } as unknown as ConfigService)
+    } satisfies AppConfig as ConfigService)
   );
 }
 
@@ -171,6 +177,7 @@ function createGoogleOnlyConfigLayer(): Layer.Layer<ConfigService> {
   return Layer.effect(
     ConfigService,
     Effect.succeed({
+      searchProvider: "exa",
       braveApiKey: Redacted.make(""),
       exaApiKey: Redacted.make(""),
       perplexityApiKey: Redacted.make(""),
@@ -178,7 +185,7 @@ function createGoogleOnlyConfigLayer(): Layer.Layer<ConfigService> {
       anthropicApiKey: undefined,
       openaiApiKey: undefined,
       googleApiKey: Redacted.make("test-google-key"),
-    } as unknown as ConfigService)
+    } satisfies AppConfig as ConfigService)
   );
 }
 
@@ -189,6 +196,7 @@ function createAllKeysConfigLayer(): Layer.Layer<ConfigService> {
   return Layer.effect(
     ConfigService,
     Effect.succeed({
+      searchProvider: "exa",
       braveApiKey: Redacted.make("test-brave-key"),
       exaApiKey: Redacted.make("test-exa-key"),
       perplexityApiKey: Redacted.make("test-perplexity-key"),
@@ -196,6 +204,6 @@ function createAllKeysConfigLayer(): Layer.Layer<ConfigService> {
       anthropicApiKey: Redacted.make("test-anthropic-key"),
       openaiApiKey: Redacted.make("test-openai-key"),
       googleApiKey: Redacted.make("test-google-key"),
-    } as unknown as ConfigService)
+    } satisfies AppConfig as ConfigService)
   );
 }
