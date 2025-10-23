@@ -96,117 +96,115 @@ export const parseJsonFile = (
   filePath: string
 ): Effect.Effect<JsonParseResult, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
-    const filename = filePath.split("/").pop() || filePath;
-    const result: JsonParseResult = {
-      filename,
-      success: false,
-      toolCalls: [],
-      errors: [],
-      agentCount: 0,
-      snippetCount: 0,
-    };
-
-    // Read file using FileSystem service
     const fs = yield* FileSystem.FileSystem;
-    const fileReadResult = yield* Effect.either(fs.readFileString(filePath));
+    const filename = filePath.split("/").pop() || filePath;
 
-    if (Either.isLeft(fileReadResult)) {
-      result.errors.push(
-        `File read error: ${fileReadResult.left.message || String(fileReadResult.left)}`
-      );
-      return result;
-    }
-
-    const fileContent = fileReadResult.right;
-
-    // Parse JSON
-    const jsonParseResult = yield* Effect.either(
-      Effect.try({
+    // Main parsing effect - happy path logic using error channel
+    const parseEffect = Effect.gen(function* () {
+      // Read and parse file
+      const fileContent = yield* fs.readFileString(filePath);
+      const rawData = yield* Effect.try({
         try: () => JSON.parse(fileContent),
         catch: (error) =>
-          new Error(
-            `JSON parse error: ${error instanceof Error ? error.message : String(error)}`
-          ),
-      })
-    );
+          `JSON parse error: ${error instanceof Error ? error.message : String(error)}`,
+      });
 
-    if (Either.isLeft(jsonParseResult)) {
-      result.errors.push(jsonParseResult.left.message);
-      return result;
-    }
-
-    const rawData = jsonParseResult.right;
-
-    // Validate against schema
-    const schemaValidationResult = yield* Effect.either(
-      Schema.decodeUnknown(ResearchSessionSchema)(rawData)
-    );
-
-    if (Either.isLeft(schemaValidationResult)) {
-      const error = schemaValidationResult.left;
-      result.errors.push(
-        `Schema validation failed: ${error.message || "Validation error"}`
+      // Validate against schema
+      const validatedData = yield* Schema.decodeUnknown(ResearchSessionSchema)(
+        rawData
+      ).pipe(
+        Effect.mapError(
+          (error) =>
+            `Schema validation failed: ${error.message || "Validation error"}`
+        )
       );
-      return result;
-    }
 
-    const validatedData = schemaValidationResult.right;
+      // Initialize result with successful parse state
+      const result: JsonParseResult = {
+        filename,
+        success: true,
+        toolCalls: [],
+        errors: [],
+        agentCount: validatedData.agents.length,
+        snippetCount: 0,
+      };
 
-    // Extract tool calls
-    result.agentCount = validatedData.agents.length;
+      // Extract tool calls
+      for (const agent of validatedData.agents) {
+        result.snippetCount += agent.annotated_snippets.length;
 
-    for (const agent of validatedData.agents) {
-      result.snippetCount += agent.annotated_snippets.length;
-
-      for (const snippet of agent.annotated_snippets) {
-        for (const [toolCallIndex, toolCall] of snippet.tool_calls.entries()) {
-          // Parse tool input JSON
-          const toolInputResult = yield* Effect.either(
-            Effect.try({
-              try: () => JSON.parse(toolCall.tool_input),
-              catch: (error) =>
-                new Error(
-                  `Failed to parse tool_input: ${error instanceof Error ? error.message : String(error)}`
-                ),
-            })
-          );
-
-          if (Either.isLeft(toolInputResult)) {
-            result.errors.push(
-              `Failed to parse tool_input for ${toolCall.tool_name} in agent "${agent.name}", snippet "${snippet.title}": ${toolInputResult.left.message}`
+        for (const snippet of agent.annotated_snippets) {
+          for (const [
+            toolCallIndex,
+            toolCall,
+          ] of snippet.tool_calls.entries()) {
+            // Parse tool input JSON with error handling at tool call level
+            const toolInputResult = yield* Effect.either(
+              Effect.try({
+                try: () => JSON.parse(toolCall.tool_input),
+                catch: (error) =>
+                  `Failed to parse tool_input: ${error instanceof Error ? error.message : String(error)}`,
+              })
             );
-            continue;
+
+            if (Either.isLeft(toolInputResult)) {
+              result.errors.push(
+                `Failed to parse tool_input for ${toolCall.tool_name} in agent "${agent.name}", snippet "${snippet.title}": ${toolInputResult.left}`
+              );
+              continue;
+            }
+
+            const parsedCall: ParsedToolCall = {
+              toolName: toolCall.tool_name,
+              toolInput: toolInputResult.right,
+              metadata: {
+                sourceFile: filename,
+                agentName: agent.name,
+                snippetTitle: snippet.title,
+                toolCallIndex,
+                originalToolInput: toolCall.tool_input,
+              },
+              rawData: {
+                description: toolCall.description,
+                message: toolCall.message,
+                integration_name: toolCall.integration_name,
+                integration_icon_url: toolCall.integration_icon_url,
+                output: toolCall.output,
+                is_error: toolCall.is_error,
+                debug_output: toolCall.debug_output,
+              },
+            };
+
+            result.toolCalls.push(parsedCall);
           }
-
-          const parsedCall: ParsedToolCall = {
-            toolName: toolCall.tool_name,
-            toolInput: toolInputResult.right,
-            metadata: {
-              sourceFile: filename,
-              agentName: agent.name,
-              snippetTitle: snippet.title,
-              toolCallIndex,
-              originalToolInput: toolCall.tool_input,
-            },
-            rawData: {
-              description: toolCall.description,
-              message: toolCall.message,
-              integration_name: toolCall.integration_name,
-              integration_icon_url: toolCall.integration_icon_url,
-              output: toolCall.output,
-              is_error: toolCall.is_error,
-              debug_output: toolCall.debug_output,
-            },
-          };
-
-          result.toolCalls.push(parsedCall);
         }
       }
-    }
 
-    result.success = result.errors.length === 0;
-    return result;
-  });
+      // Set success based on whether critical errors occurred
+      result.success = result.errors.length === 0;
+      return result;
+    });
+
+    // Catch all failures and convert to failed JsonParseResult
+    return yield* parseEffect.pipe(
+      Effect.catchAll((error) =>
+        Effect.succeed({
+          filename,
+          success: false,
+          toolCalls: [],
+          errors: [
+            typeof error === "string"
+              ? error
+              : error instanceof Error
+                ? `File read error: ${error.message}`
+                : `File read error: ${String(error)}`,
+          ],
+          agentCount: 0,
+          snippetCount: 0,
+        })
+      )
+    );
+  }).pipe(Effect.withSpan("parseJsonFile", { attributes: { filePath } }));
 
 /**
  * Parse multiple JSON files in parallel

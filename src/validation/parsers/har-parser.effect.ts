@@ -302,134 +302,144 @@ export const parseHarFile = (
   filePath: string
 ): Effect.Effect<HarParseResult, never, FileSystem.FileSystem> =>
   Effect.gen(function* () {
-    const filename = filePath.split("/").pop() || filePath;
-    const result: HarParseResult = {
-      filename,
-      success: false,
-      totalRequests: 0,
-      claudeApiRequests: [],
-      extractedToolCalls: [],
-      errors: [],
-      warnings: [],
-      statistics: {
-        requestsByMethod: {},
-        requestsByDomain: {},
-        uniqueUrls: [],
-        timeRange: {
-          start: "",
-          end: "",
-          duration: 0,
-        },
-      },
-    };
-
-    // Read file using FileSystem service
     const fs = yield* FileSystem.FileSystem;
-    const fileReadResult = yield* Effect.either(fs.readFileString(filePath));
+    const filename = filePath.split("/").pop() || filePath;
 
-    if (Either.isLeft(fileReadResult)) {
-      result.errors.push(
-        `File read error: ${fileReadResult.left.message || String(fileReadResult.left)}`
-      );
-      return result;
-    }
-
-    const fileContent = fileReadResult.right;
-
-    // Parse JSON
-    const jsonParseResult = yield* Effect.either(
-      Effect.try({
+    // Main parsing effect - happy path logic using error channel
+    const parseEffect = Effect.gen(function* () {
+      // Read and parse file
+      const fileContent = yield* fs.readFileString(filePath);
+      const harData = yield* Effect.try({
         try: () => JSON.parse(fileContent) as Har,
         catch: (error) =>
-          new Error(
-            `JSON parse error: ${error instanceof Error ? error.message : String(error)}`
-          ),
-      })
-    );
+          `JSON parse error: ${error instanceof Error ? error.message : String(error)}`,
+      });
 
-    if (Either.isLeft(jsonParseResult)) {
-      result.errors.push(jsonParseResult.left.message);
-      return result;
-    }
+      // Validate HAR structure
+      if (!harData.log || !harData.log.entries) {
+        return yield* Effect.fail(
+          "Invalid HAR file structure: missing log.entries"
+        );
+      }
 
-    const harData = jsonParseResult.right;
-
-    // Validate HAR structure
-    if (!harData.log || !harData.log.entries) {
-      result.errors.push("Invalid HAR file structure: missing log.entries");
-      return result;
-    }
-
-    result.totalRequests = harData.log.entries.length;
-
-    // Process each request entry
-    const timestamps: string[] = [];
-
-    for (const [entryIndex, entry] of harData.log.entries.entries()) {
-      // Process entry with error handling
-      const entryResult = yield* Effect.either(
-        Effect.try({
-          try: () => {
-            // Track statistics
-            const method = entry.request.method;
-            const url = entry.request.url;
-            const domain = new URL(url).hostname;
-
-            result.statistics.requestsByMethod[method] =
-              (result.statistics.requestsByMethod[method] || 0) + 1;
-            result.statistics.requestsByDomain[domain] =
-              (result.statistics.requestsByDomain[domain] || 0) + 1;
-
-            if (!result.statistics.uniqueUrls.includes(url)) {
-              result.statistics.uniqueUrls.push(url);
-            }
-
-            timestamps.push(entry.startedDateTime);
-
-            // Check if this is a Claude API request
-            if (isClaudeApiRequest(url)) {
-              const claudeRequest = extractClaudeRequest(entry, entryIndex);
-              result.claudeApiRequests.push(claudeRequest);
-
-              // Try to extract tool calls from request body
-              const toolCalls = extractToolCallsFromRequest(
-                claudeRequest,
-                entryIndex
-              );
-              result.extractedToolCalls.push(...toolCalls);
-            }
+      // Initialize result with successful parse state
+      const result: HarParseResult = {
+        filename,
+        success: true,
+        totalRequests: harData.log.entries.length,
+        claudeApiRequests: [],
+        extractedToolCalls: [],
+        errors: [],
+        warnings: [],
+        statistics: {
+          requestsByMethod: {},
+          requestsByDomain: {},
+          uniqueUrls: [],
+          timeRange: {
+            start: "",
+            end: "",
+            duration: 0,
           },
-          catch: (error) =>
-            new Error(
-              `Error processing entry ${entryIndex}: ${error instanceof Error ? error.message : String(error)}`
-            ),
+        },
+      };
+
+      // Process each request entry
+      const timestamps: string[] = [];
+
+      for (const [entryIndex, entry] of harData.log.entries.entries()) {
+        // Process entry with error handling at entry level
+        const entryResult = yield* Effect.either(
+          Effect.try({
+            try: () => {
+              // Track statistics
+              const method = entry.request.method;
+              const url = entry.request.url;
+              const domain = new URL(url).hostname;
+
+              result.statistics.requestsByMethod[method] =
+                (result.statistics.requestsByMethod[method] || 0) + 1;
+              result.statistics.requestsByDomain[domain] =
+                (result.statistics.requestsByDomain[domain] || 0) + 1;
+
+              if (!result.statistics.uniqueUrls.includes(url)) {
+                result.statistics.uniqueUrls.push(url);
+              }
+
+              timestamps.push(entry.startedDateTime);
+
+              // Check if this is a Claude API request
+              if (isClaudeApiRequest(url)) {
+                const claudeRequest = extractClaudeRequest(entry, entryIndex);
+                result.claudeApiRequests.push(claudeRequest);
+
+                // Try to extract tool calls from request body
+                const toolCalls = extractToolCallsFromRequest(
+                  claudeRequest,
+                  entryIndex
+                );
+                result.extractedToolCalls.push(...toolCalls);
+              }
+            },
+            catch: (error) =>
+              `Error processing entry ${entryIndex}: ${error instanceof Error ? error.message : String(error)}`,
+          })
+        );
+
+        if (Either.isLeft(entryResult)) {
+          result.warnings.push(entryResult.left);
+        }
+      }
+
+      // Calculate time range
+      if (timestamps.length > 0) {
+        const sortedTimestamps = timestamps.sort();
+        const firstTimestamp = sortedTimestamps[0];
+        const lastTimestamp = sortedTimestamps[sortedTimestamps.length - 1];
+
+        // Type guard: Array length check guarantees these exist
+        if (firstTimestamp && lastTimestamp) {
+          result.statistics.timeRange.start = firstTimestamp;
+          result.statistics.timeRange.end = lastTimestamp;
+          result.statistics.timeRange.duration =
+            new Date(lastTimestamp).getTime() -
+            new Date(firstTimestamp).getTime();
+        }
+      }
+
+      return result;
+    });
+
+    // Catch all failures and convert to failed HarParseResult
+    return yield* parseEffect.pipe(
+      Effect.catchAll((error) =>
+        Effect.succeed({
+          filename,
+          success: false,
+          totalRequests: 0,
+          claudeApiRequests: [],
+          extractedToolCalls: [],
+          errors: [
+            typeof error === "string"
+              ? error
+              : error instanceof Error
+                ? `File read error: ${error.message}`
+                : `File read error: ${String(error)}`,
+          ],
+          warnings: [],
+          statistics: {
+            requestsByMethod: {},
+            requestsByDomain: {},
+            uniqueUrls: [],
+            timeRange: {
+              start: "",
+              end: "",
+              duration: 0,
+            },
+          },
         })
-      );
-
-      if (Either.isLeft(entryResult)) {
-        result.warnings.push(entryResult.left.message);
-      }
-    }
-
-    // Calculate time range
-    if (timestamps.length > 0) {
-      const sortedTimestamps = timestamps.sort();
-      const firstTimestamp = sortedTimestamps[0];
-      const lastTimestamp = sortedTimestamps[sortedTimestamps.length - 1];
-
-      // Type guard: Array length check guarantees these exist
-      if (firstTimestamp && lastTimestamp) {
-        result.statistics.timeRange.start = firstTimestamp;
-        result.statistics.timeRange.end = lastTimestamp;
-        result.statistics.timeRange.duration =
-          new Date(lastTimestamp).getTime() -
-          new Date(firstTimestamp).getTime();
-      }
-    }
-
-    result.success = result.errors.length === 0;
-    return result;
-  });
+      )
+    );
+  }).pipe(Effect.withSpan("parseHarFile", { attributes: { filePath } }));
 
 /**
  * Parse multiple HAR files in parallel
