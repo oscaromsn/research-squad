@@ -132,10 +132,12 @@ export function planResearch(
       currentDate,
       availableTools,
       (p) =>
-        sessionManager.publishAgentProgress(sessionId, {
-          type: "plan_update",
-          text: `type=${p.query_type ?? "?"} subagents=${p.subagent_count ?? "?"} approach=${p.approach ?? "?"}`,
-        }).pipe(Effect.catchAll(() => Effect.void))
+        sessionManager
+          .publishAgentProgress(sessionId, {
+            type: "plan_update",
+            text: `type=${p.query_type ?? "?"} subagents=${p.subagent_count ?? "?"} approach=${p.approach ?? "?"}`,
+          })
+          .pipe(Effect.catchAll(() => Effect.void))
     );
 
     // Enforce subagent limits
@@ -204,7 +206,7 @@ export function generateResearchTasks(
           for (let i = announced; i < partial.length; i++) {
             announced++;
           }
-          return undefined as void;
+          return undefined;
         })
     );
 
@@ -255,11 +257,13 @@ export function synthesizeResearch(
     yield* Effect.logInfo("Phase 5: Synthesizing research findings...");
     yield* sessionManager.updateSessionStatus(sessionId, "synthesizing");
     // Write a log hint that synthesis started
-    yield* sessionManager.publishAgentProgress(sessionId, {
-      type: "started",
-      agentIndex: 0,
-      taskName: "synthesis",
-    }).pipe(Effect.catchAll(() => Effect.void));
+    yield* sessionManager
+      .publishAgentProgress(sessionId, {
+        type: "started",
+        agentIndex: 0,
+        taskName: "synthesis",
+      })
+      .pipe(Effect.catchAll(() => Effect.void));
 
     // Stream tokens to stdout for low-latency UX while accumulating final report
     const report = yield* baml.streamSynthesisToStdout(
@@ -269,13 +273,15 @@ export function synthesizeResearch(
       currentDate
     );
     // Mark synthetic agent complete for logs
-    yield* sessionManager.publishAgentProgress(sessionId, {
-      type: "completed",
-      agentIndex: 0,
-      taskName: "synthesis",
-      sourcesFound: findings.reduce((s, f) => s + f.sources_found, 0),
-      facts: findings.reduce((s, f) => s + f.key_facts.length, 0),
-    }).pipe(Effect.catchAll(() => Effect.void));
+    yield* sessionManager
+      .publishAgentProgress(sessionId, {
+        type: "completed",
+        agentIndex: 0,
+        taskName: "synthesis",
+        sourcesFound: findings.reduce((s, f) => s + f.sources_found, 0),
+        facts: findings.reduce((s, f) => s + f.key_facts.length, 0),
+      })
+      .pipe(Effect.catchAll(() => Effect.void));
 
     // Phase 6: Extract sources and create final result
     yield* Effect.logInfo("Phase 6: Finalizing research session...");
@@ -417,19 +423,24 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
             // Wrap entire process in error handler
             return yield* Effect.gen(function* () {
               // Phase 1: Determine if research is needed (allow preDecision to avoid duplicate LLM calls)
-              const decision = opts.preDecision
-                ? (yield* sessionManager.updateSessionStatus(
-                    sessionId,
-                    "planning"
-                  ), opts.preDecision)
-                : yield* determineResearchNeed(
-                    baml,
-                    sessionManager,
-                    queryText,
-                    context,
-                    currentDate,
-                    sessionId
-                  );
+              // Use opts.preDecision if provided, otherwise determine need for research
+              let decision: ResearchDecision;
+              if (opts.preDecision) {
+                yield* sessionManager.updateSessionStatus(
+                  sessionId,
+                  "planning"
+                );
+                decision = opts.preDecision;
+              } else {
+                decision = yield* determineResearchNeed(
+                  baml,
+                  sessionManager,
+                  queryText,
+                  context,
+                  currentDate,
+                  sessionId
+                );
+              }
 
               if (!decision.needs_research) {
                 yield* Effect.logInfo("Simple query - no full research needed");
@@ -563,19 +574,24 @@ export class MultiAgentOrchestratorService extends Effect.Service<MultiAgentOrch
 
             const runPipeline = Effect.gen(function* () {
               // Phase 1
-              const decision = opts.preDecision
-                ? (yield* sessionManager.updateSessionStatus(
-                    sessionId,
-                    "planning"
-                  ), opts.preDecision)
-                : yield* determineResearchNeed(
-                    baml,
-                    sessionManager,
-                    queryText,
-                    context,
-                    currentDate,
-                    sessionId
-                  );
+              // Use opts.preDecision if provided, otherwise determine need for research
+              let decision: ResearchDecision;
+              if (opts.preDecision) {
+                yield* sessionManager.updateSessionStatus(
+                  sessionId,
+                  "planning"
+                );
+                decision = opts.preDecision;
+              } else {
+                decision = yield* determineResearchNeed(
+                  baml,
+                  sessionManager,
+                  queryText,
+                  context,
+                  currentDate,
+                  sessionId
+                );
+              }
 
               if (!decision.needs_research) {
                 yield* Effect.logInfo("Simple query - no full research needed");
@@ -773,18 +789,22 @@ function executeSubagentWithRecovery(
     yield* Effect.logInfo(`Agent ${agentIndex}: ${task.name}`);
 
     // Notify subscribers and declare the task details
-    yield* sessionManager.publishAgentProgress(sessionId, {
-      type: "started",
-      agentIndex,
-      taskName: task.name,
-    }).pipe(Effect.catchAll(() => Effect.void));
-    yield* sessionManager.publishAgentProgress(sessionId, {
-      type: "task_declared",
-      agentIndex,
-      taskName: task.name,
-      expectedOutput: task.expected_output,
-      keyQuestions: task.key_questions,
-    }).pipe(Effect.catchAll(() => Effect.void));
+    yield* sessionManager
+      .publishAgentProgress(sessionId, {
+        type: "started",
+        agentIndex,
+        taskName: task.name,
+      })
+      .pipe(Effect.catchAll(() => Effect.void));
+    yield* sessionManager
+      .publishAgentProgress(sessionId, {
+        type: "task_declared",
+        agentIndex,
+        taskName: task.name,
+        expectedOutput: task.expected_output,
+        keyQuestions: task.key_questions,
+      })
+      .pipe(Effect.catchAll(() => Effect.void));
 
     // Execute the research task with progress streaming
     let lastSources = 0;
@@ -796,30 +816,34 @@ function executeSubagentWithRecovery(
       (partial) =>
         Effect.gen(function* () {
           const s = partial.sources_found ?? lastSources;
-          const f = (partial.key_facts?.length ?? lastFacts);
+          const f = partial.key_facts?.length ?? lastFacts;
           if (s > lastSources || f > lastFacts) {
             lastSources = s;
             lastFacts = f;
-            yield* sessionManager.publishAgentProgress(sessionId, {
-              type: "agent_progress",
-              agentIndex,
-              sourcesFound: s,
-              facts: f,
-            }).pipe(Effect.catchAll(() => Effect.void));
+            yield* sessionManager
+              .publishAgentProgress(sessionId, {
+                type: "agent_progress",
+                agentIndex,
+                sourcesFound: s,
+                facts: f,
+              })
+              .pipe(Effect.catchAll(() => Effect.void));
           }
           const tc = partial.tool_calls?.length ?? 0;
           if (tc) {
-            const last = partial.tool_calls![tc - 1];
-            if (last && last.tool_name) {
-              yield* sessionManager.publishAgentProgress(sessionId, {
-                type: "tool_call",
-                agentIndex,
-                tool: last.tool_name,
-                summary: last.description ?? undefined,
-              }).pipe(Effect.catchAll(() => Effect.void));
+            const last = partial.tool_calls?.[tc - 1];
+            if (last?.tool_name) {
+              yield* sessionManager
+                .publishAgentProgress(sessionId, {
+                  type: "tool_call",
+                  agentIndex,
+                  tool: last.tool_name,
+                  summary: last.description ?? undefined,
+                })
+                .pipe(Effect.catchAll(() => Effect.void));
             }
           }
-          return undefined as void;
+          return undefined;
         })
     );
 
@@ -827,13 +851,15 @@ function executeSubagentWithRecovery(
       `Agent ${agentIndex} completed: ${finding.sources_found} sources, ${finding.key_facts.length} facts`
     );
 
-    yield* sessionManager.publishAgentProgress(sessionId, {
-      type: "completed",
-      agentIndex,
-      taskName: task.name,
-      sourcesFound: finding.sources_found,
-      facts: finding.key_facts.length,
-    }).pipe(Effect.catchAll(() => Effect.void));
+    yield* sessionManager
+      .publishAgentProgress(sessionId, {
+        type: "completed",
+        agentIndex,
+        taskName: task.name,
+        sourcesFound: finding.sources_found,
+        facts: finding.key_facts.length,
+      })
+      .pipe(Effect.catchAll(() => Effect.void));
 
     return finding;
   }).pipe(
@@ -842,12 +868,14 @@ function executeSubagentWithRecovery(
       Effect.gen(function* () {
         yield* Effect.logError(`Agent ${agentIndex} failed: ${String(error)}`);
 
-        yield* sessionManager.publishAgentProgress(sessionId, {
-          type: "failed",
-          agentIndex,
-          taskName: task.name,
-          error: String(error),
-        }).pipe(Effect.catchAll(() => Effect.void));
+        yield* sessionManager
+          .publishAgentProgress(sessionId, {
+            type: "failed",
+            agentIndex,
+            taskName: task.name,
+            error: String(error),
+          })
+          .pipe(Effect.catchAll(() => Effect.void));
 
         const failedFinding: AgentFinding = {
           agent_name: task.name,
