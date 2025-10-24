@@ -1,4 +1,4 @@
-import { Effect, ParseResult } from "effect";
+import { Effect, ParseResult, type Schema } from "effect";
 import { ToolRoutingError, ToolValidationError } from "../domain/errors.js";
 import {
   CompleteTaskInput,
@@ -15,7 +15,7 @@ import { TOOL_REGISTRY, type ToolMetadata } from "../domain/models/tools.js";
 import { parseSchema } from "../domain/schema-utils.js";
 import { WebFetchService } from "./WebFetchService.js";
 import {
-  type IWebSearchService,
+  type WebSearch,
   WebSearchService,
   WebSearchServiceLive,
 } from "./WebSearchService.js";
@@ -177,6 +177,47 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
 ) {}
 
 // ============================================================================
+// VALIDATION HELPER
+// ============================================================================
+
+/**
+ * Reusable combinator for input validation with consistent error mapping
+ *
+ * This helper encapsulates the pattern of parsing a schema and mapping
+ * parse errors to ToolValidationError, eliminating code duplication across
+ * all tool handlers.
+ *
+ * @param schema - The schema to validate against
+ * @param toolName - Name of the tool for error reporting
+ * @returns A function that validates input and returns the validated result
+ *
+ * @example
+ * ```ts
+ * const validatedInput = yield* withInputValidation(
+ *   WebSearchInput,
+ *   "web_search"
+ * )(input);
+ * ```
+ */
+function withInputValidation<A, I = any, R = never>(
+  schema: Schema.Schema<A, I, R>,
+  toolName: string
+) {
+  return (input: unknown): Effect.Effect<A, ToolValidationError, R> => {
+    return parseSchema(schema)(input).pipe(
+      Effect.mapError(
+        (parseError) =>
+          new ToolValidationError({
+            toolName,
+            input,
+            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
+          })
+      )
+    );
+  };
+}
+
+// ============================================================================
 // TOOL HANDLERS
 // ============================================================================
 
@@ -184,21 +225,15 @@ export class ToolRouterService extends Effect.Service<ToolRouterService>()(
  * Handle web_search tool calls
  */
 function handleWebSearch(
-  webSearch: IWebSearchService,
+  webSearch: WebSearch,
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    // Validate input
-    const validatedInput = yield* parseSchema(WebSearchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "web_search",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    // Validate input using helper
+    const validatedInput = yield* withInputValidation(
+      WebSearchInput,
+      "web_search"
+    )(input);
 
     // Execute search
     const results = yield* webSearch.search(validatedInput);
@@ -224,17 +259,11 @@ function handleWebFetch(
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    // Validate input
-    const validatedInput = yield* parseSchema(WebFetchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "web_fetch",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    // Validate input using helper
+    const validatedInput = yield* withInputValidation(
+      WebFetchInput,
+      "web_fetch"
+    )(input);
 
     // Execute fetch
     const result = yield* webFetch.fetch(validatedInput);
@@ -258,17 +287,11 @@ function handleSubagent(
   input: unknown
 ): Effect.Effect<unknown, ToolValidationError> {
   return Effect.gen(function* () {
-    // Validate input only - actual execution happens in orchestrator
-    yield* parseSchema(RunBlockingSubagentInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "run_blocking_subagent",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    // Validate input only using helper - actual execution happens in orchestrator
+    yield* withInputValidation(
+      RunBlockingSubagentInput,
+      "run_blocking_subagent"
+    )(input);
 
     // Return placeholder - orchestrator will handle actual execution
     return {
@@ -284,16 +307,10 @@ function handleCompleteTask(
   input: unknown
 ): Effect.Effect<unknown, ToolValidationError> {
   return Effect.gen(function* () {
-    const validatedInput = yield* parseSchema(CompleteTaskInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "complete_task",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    const validatedInput = yield* withInputValidation(
+      CompleteTaskInput,
+      "complete_task"
+    )(input);
 
     return {
       status: "completed",
@@ -309,16 +326,10 @@ function handleExtendedSearch(
   input: unknown
 ): Effect.Effect<unknown, ToolValidationError> {
   return Effect.gen(function* () {
-    yield* parseSchema(LaunchExtendedSearchTaskInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "launch_extended_search_task",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    yield* withInputValidation(
+      LaunchExtendedSearchTaskInput,
+      "launch_extended_search_task"
+    )(input);
 
     return {
       message: "Extended search task launched",
@@ -333,16 +344,10 @@ function handleGoogleDrive(
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    yield* parseSchema(GoogleDriveSearchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "google_drive_search",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    yield* withInputValidation(
+      GoogleDriveSearchInput,
+      "google_drive_search"
+    )(input);
 
     // Mock implementation - real integration would go here
     return yield* Effect.fail(
@@ -362,16 +367,7 @@ function handleGmail(
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    yield* parseSchema(GmailSearchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "gmail_search",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    yield* withInputValidation(GmailSearchInput, "gmail_search")(input);
 
     return yield* Effect.fail(
       new ToolRoutingError({
@@ -390,16 +386,7 @@ function handleGcal(
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    yield* parseSchema(GcalSearchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "gcal_search",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    yield* withInputValidation(GcalSearchInput, "gcal_search")(input);
 
     return yield* Effect.fail(
       new ToolRoutingError({
@@ -418,16 +405,7 @@ function handleSlack(
   input: unknown
 ): Effect.Effect<unknown, ToolRoutingError | ToolValidationError> {
   return Effect.gen(function* () {
-    yield* parseSchema(SlackSearchInput)(input).pipe(
-      Effect.mapError(
-        (parseError) =>
-          new ToolValidationError({
-            toolName: "slack_search",
-            input,
-            issues: [ParseResult.TreeFormatter.formatErrorSync(parseError)],
-          })
-      )
-    );
+    yield* withInputValidation(SlackSearchInput, "slack_search")(input);
 
     return yield* Effect.fail(
       new ToolRoutingError({
