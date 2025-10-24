@@ -120,6 +120,9 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
         /**
          * Consume the synthesis stream and write token deltas to stdout.
          * Returns the final full report string.
+         *
+         * Note: Uses Effect.promise + Effect.sync to manage side effects while maintaining
+         * streaming behavior. The stdout writes are wrapped in Effect.sync for testability.
          */
         streamSynthesisToStdout: (
           findings: ReadonlyArray<AgentFinding>,
@@ -127,40 +130,51 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           originalQuery: string,
           currentDate: string
         ): Effect.Effect<string, BamlExecutionError> =>
-          Effect.tryPromise({
-            try: async () => {
-              const stream = b.stream.SynthesizeFindings(
-                [...findings],
-                strategy,
-                originalQuery,
-                currentDate
-              );
-              let prev = "";
-              for await (const cur of stream) {
-                let delta: string;
-                if (typeof cur !== "string") continue;
-                if (cur.startsWith(prev)) delta = cur.slice(prev.length);
-                else {
-                  let i = 0;
-                  const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
-                    i++;
-                  delta = cur.slice(i);
-                }
-                if (delta.length > 0) process.stdout.write(delta);
-                prev = cur;
+          Effect.promise(async () => {
+            const stream = b.stream.SynthesizeFindings(
+              [...findings],
+              strategy,
+              originalQuery,
+              currentDate
+            );
+            let prev = "";
+            for await (const cur of stream) {
+              if (typeof cur !== "string") continue;
+
+              let delta: string;
+              if (cur.startsWith(prev)) {
+                delta = cur.slice(prev.length);
+              } else {
+                let i = 0;
+                const max = Math.min(prev.length, cur.length);
+                while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                delta = cur.slice(i);
               }
-              const final = await stream.getFinalResponse();
-              process.stdout.write("\n");
-              return final;
-            },
-            catch: (error) =>
-              new BamlExecutionError({
-                functionName: "SynthesizeFindings",
-                input: { originalQuery },
-                cause: error,
-              }),
-          }),
+
+              // Managed side effect: stdout write wrapped in Effect.sync
+              if (delta.length > 0) {
+                await Effect.runPromise(
+                  Effect.sync(() => process.stdout.write(delta))
+                );
+              }
+              prev = cur;
+            }
+
+            const final = await stream.getFinalResponse();
+            await Effect.runPromise(
+              Effect.sync(() => process.stdout.write("\n"))
+            );
+            return final;
+          }).pipe(
+            Effect.mapError(
+              (error) =>
+                new BamlExecutionError({
+                  functionName: "SynthesizeFindings",
+                  input: { originalQuery },
+                  cause: error,
+                })
+            )
+          ),
 
         /**
          * Stream a direct response for simple queries from the main agent.
@@ -415,6 +429,9 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
         /**
          * Stream a simple response directly to stdout with delta handling.
          * Returns the final full message.
+         *
+         * Note: Uses Effect.promise + Effect.sync to manage side effects while maintaining
+         * streaming behavior. The stdout writes are wrapped in Effect.sync for testability.
          */
         streamSimpleResponseToStdout: (
           query: string,
@@ -422,40 +439,51 @@ export class BamlClientService extends Effect.Service<BamlClientService>()(
           currentDate: string,
           userLocation: string | null = "Vienna, Austria"
         ): Effect.Effect<string, BamlExecutionError> =>
-          Effect.tryPromise({
-            try: async () => {
-              const stream = b.stream.GenerateSimpleResponse(
-                query,
-                context,
-                currentDate,
-                userLocation
-              );
-              let prev = "";
-              for await (const cur of stream) {
-                if (typeof cur !== "string") continue;
-                let delta: string;
-                if (cur.startsWith(prev)) delta = cur.slice(prev.length);
-                else {
-                  let i = 0;
-                  const max = Math.min(prev.length, cur.length);
-                  while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i))
-                    i++;
-                  delta = cur.slice(i);
-                }
-                if (delta.length > 0) process.stdout.write(delta);
-                prev = cur;
+          Effect.promise(async () => {
+            const stream = b.stream.GenerateSimpleResponse(
+              query,
+              context,
+              currentDate,
+              userLocation
+            );
+            let prev = "";
+            for await (const cur of stream) {
+              if (typeof cur !== "string") continue;
+
+              let delta: string;
+              if (cur.startsWith(prev)) {
+                delta = cur.slice(prev.length);
+              } else {
+                let i = 0;
+                const max = Math.min(prev.length, cur.length);
+                while (i < max && prev.charCodeAt(i) === cur.charCodeAt(i)) i++;
+                delta = cur.slice(i);
               }
-              const final = await stream.getFinalResponse();
-              process.stdout.write("\n");
-              return final;
-            },
-            catch: (error) =>
-              new BamlExecutionError({
-                functionName: "GenerateSimpleResponse",
-                input: { query },
-                cause: error,
-              }),
-          }),
+
+              // Managed side effect: stdout write wrapped in Effect.sync
+              if (delta.length > 0) {
+                await Effect.runPromise(
+                  Effect.sync(() => process.stdout.write(delta))
+                );
+              }
+              prev = cur;
+            }
+
+            const final = await stream.getFinalResponse();
+            await Effect.runPromise(
+              Effect.sync(() => process.stdout.write("\n"))
+            );
+            return final;
+          }).pipe(
+            Effect.mapError(
+              (error) =>
+                new BamlExecutionError({
+                  functionName: "GenerateSimpleResponse",
+                  input: { query },
+                  cause: error,
+                })
+            )
+          ),
         /**
          * High-level router for normal chat vs. research.
          *
