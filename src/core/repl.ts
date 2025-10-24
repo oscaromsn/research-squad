@@ -8,7 +8,7 @@
 
 import { Prompt } from "@effect/cli";
 import chalk from "chalk";
-import { Console, Data, Effect, Match, Stream } from "effect";
+import { Console, Data, Effect, Match, Ref, Stream } from "effect";
 import type { ResearchAction } from "../../baml_client/types.js";
 import type { SessionStatus } from "../domain/models/session.js";
 import { withSessionContext } from "../infrastructure/logger.js";
@@ -251,20 +251,27 @@ export const runRepl = Effect.gen(function* () {
   );
   yield* Console.log(chalk.gray('Type "exit" to quit.\n'));
 
-  // Simple conversation context as string (can be evolved to structured)
-  let conversationContext = "";
+  // Simple conversation context as fiber-safe Ref (can be evolved to structured)
+  const conversationContextRef = yield* Ref.make("");
 
   // Use a synthetic context id for log annotation (no session mutation)
   const replContextId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`;
 
   const singleTurn = Effect.gen(function* () {
     const userInput = yield* getUserInput();
-    conversationContext += `\n\n[User Query]\n${userInput}`;
+
+    // Update context with user query
+    yield* Ref.update(
+      conversationContextRef,
+      (ctx) => `${ctx}\n\n[User Query]\n${userInput}`
+    );
+
+    const currentContext = yield* Ref.get(conversationContextRef);
 
     // First decide if we need research; handle simple streaming or clarifications directly
     const decision = yield* baml.determineResearchNeed(
       userInput,
-      conversationContext,
+      currentContext,
       new Date().toISOString()
     );
 
@@ -285,12 +292,18 @@ export const runRepl = Effect.gen(function* () {
     const response = yield* handleResearchAction(
       action as any,
       userInput,
-      conversationContext
+      currentContext
     );
 
-    conversationContext += `\n\n[Agent Response]\n${response}`;
+    // Update context with agent response
+    yield* Ref.update(
+      conversationContextRef,
+      (ctx) => `${ctx}\n\n[Agent Response]\n${response}`
+    );
+
+    const updatedContext = yield* Ref.get(conversationContextRef);
     yield* Effect.logDebug("Conversation context updated", {
-      length: conversationContext.length,
+      length: updatedContext.length,
     });
   }).pipe(withSessionContext(replContextId));
 
