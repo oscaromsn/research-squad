@@ -1,7 +1,7 @@
 /**
  * WebSearchService Contract Tests
  *
- * Comprehensive interface contract tests for IWebSearchService.
+ * Comprehensive interface contract tests for WebSearch.
  * Uses parameterized tests to verify ALL implementations (Brave, Exa, future providers)
  * conform to the same interface contract.
  *
@@ -314,6 +314,21 @@ describe.each([
             // If we get here without hanging, timeout is properly configured
             assert.isTrue(Array.isArray(results));
           }).pipe(Effect.provide(Layer.provide(layer, configWithoutKey))) // Use mock mode
+      );
+
+      // Failure scenario test added per code review recommendation
+      it.effect(
+        "should handle empty query gracefully (schema validation)",
+        () =>
+          Effect.gen(function* () {
+            // Attempt to create WebSearchInput with empty query
+            const exit = yield* Effect.exit(
+              Effect.try(() => new WebSearchInput({ query: "" }))
+            );
+
+            // Should fail validation at schema level
+            assert.isTrue(Exit.isFailure(exit));
+          })
       );
     });
   }
