@@ -427,7 +427,7 @@ export const SessionManagerServiceTest = Layer.effect(
         context = ""
       ): Effect.Effect<ResearchSession> =>
         Effect.gen(function* () {
-          const session = createNewSession(query, context);
+          const session = yield* createNewSession(query, context);
 
           yield* Ref.update(activeSessions, (sessions) =>
             HashMap.set(sessions, session.sessionId, session)

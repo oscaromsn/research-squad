@@ -269,7 +269,7 @@ export class SessionManagerService extends Effect.Service<SessionManagerService>
           context = ""
         ): Effect.Effect<ResearchSession, never> =>
           Effect.gen(function* () {
-            const session = createNewSession(query, context);
+            const session = yield* createNewSession(query, context);
 
             yield* Ref.update(activeSessions, (sessions) =>
               HashMap.set(sessions, session.sessionId, session)
