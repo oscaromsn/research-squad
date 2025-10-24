@@ -326,42 +326,53 @@ describe("ResearchSession Schema", () => {
 // ============================================================================
 
 describe("Helper Functions", () => {
-  it("generateSessionId creates valid UUID", () => {
-    const sessionId = Session.generateSessionId();
-    const uuidPattern =
-      /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-    // Cast to string to test the underlying value
-    assert.match(sessionId as string, uuidPattern);
-  });
+  it.effect("generateSessionId creates valid UUID", () =>
+    Effect.gen(function* () {
+      const sessionId = yield* Session.generateSessionId();
+      const uuidPattern =
+        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+      // Cast to string to test the underlying value
+      assert.match(sessionId as string, uuidPattern);
+    })
+  );
 
-  it("createNewSession creates valid session", () => {
-    const session = Session.createNewSession("Test query", "Test context");
+  it.effect("createNewSession creates valid session", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.createNewSession(
+        "Test query",
+        "Test context"
+      );
 
-    assert.strictEqual(session.query, "Test query");
-    assert.strictEqual(session.context, "Test context");
-    assert.strictEqual(session.status, "initializing");
-    assert.strictEqual(session.agentFindings.length, 0);
-  });
+      assert.strictEqual(session.query, "Test query");
+      assert.strictEqual(session.context, "Test context");
+      assert.strictEqual(session.status, "initializing");
+      assert.strictEqual(session.agentFindings.length, 0);
+    })
+  );
 
-  it("isSessionComplete identifies terminal states", () => {
-    const completedSession = new Session.ResearchSession({
-      ...Session.createNewSession("Test"),
-      status: "completed",
-    });
-    assert.isTrue(Session.isSessionComplete(completedSession));
+  it.effect("isSessionComplete identifies terminal states", () =>
+    Effect.gen(function* () {
+      const baseSession = yield* Session.createNewSession("Test");
 
-    const failedSession = new Session.ResearchSession({
-      ...Session.createNewSession("Test"),
-      status: "failed",
-    });
-    assert.isTrue(Session.isSessionComplete(failedSession));
+      const completedSession = new Session.ResearchSession({
+        ...baseSession,
+        status: "completed",
+      });
+      assert.isTrue(Session.isSessionComplete(completedSession));
 
-    const activeSession = new Session.ResearchSession({
-      ...Session.createNewSession("Test"),
-      status: "executing",
-    });
-    assert.isFalse(Session.isSessionComplete(activeSession));
-  });
+      const failedSession = new Session.ResearchSession({
+        ...baseSession,
+        status: "failed",
+      });
+      assert.isTrue(Session.isSessionComplete(failedSession));
+
+      const activeSession = new Session.ResearchSession({
+        ...baseSession,
+        status: "executing",
+      });
+      assert.isFalse(Session.isSessionComplete(activeSession));
+    })
+  );
 
   it("formatSessionDuration formats durations correctly", () => {
     assert.strictEqual(Session.formatSessionDuration(30000), "30s");

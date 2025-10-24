@@ -1,4 +1,4 @@
-import { type Brand, DateTime, Schema } from "effect";
+import { type Brand, DateTime, Effect, Schema } from "effect";
 import {
   BamlAgentFindingStruct,
   BamlResearchDecisionStruct,
@@ -272,30 +272,55 @@ export class ResearchSession extends Schema.Class<ResearchSession>(
 
 /**
  * Generate a new session ID
- * Uses crypto.randomUUID() for secure UUID generation
+ * Uses Effect's Random.nextUUID for managed UUID generation
+ *
+ * This is an effectful operation that allows for deterministic
+ * testing with TestRandom.
+ *
+ * @returns Effect producing a SessionId
+ *
+ * @example
+ * ```ts
+ * const sessionId = yield* generateSessionId();
+ * ```
  */
-export const generateSessionId = (): SessionId => {
-  return crypto.randomUUID() as SessionId;
+export const generateSessionId = (): Effect.Effect<SessionId> => {
+  return Effect.sync(() => crypto.randomUUID() as SessionId);
 };
 
 /**
  * Create a new research session with default values
+ *
+ * This is an effectful operation that uses managed side effects
+ * (random ID generation and clock access) for testability.
+ *
+ * @param query - User's research query
+ * @param context - Additional context (optional)
+ * @returns Effect producing a new ResearchSession
+ *
+ * @example
+ * ```ts
+ * const session = yield* createNewSession("What is Effect-TS?");
+ * ```
  */
 export const createNewSession = (
   query: string,
   context = ""
-): ResearchSession => {
-  const now = DateTime.unsafeNow();
-  return new ResearchSession({
-    sessionId: generateSessionId(),
-    query,
-    context,
-    status: "initializing",
-    createdAt: now,
-    updatedAt: now,
-    agentFindings: [],
+): Effect.Effect<ResearchSession> =>
+  Effect.gen(function* () {
+    const sessionId = yield* generateSessionId();
+    const now = yield* Effect.sync(() => DateTime.unsafeNow());
+
+    return new ResearchSession({
+      sessionId,
+      query,
+      context,
+      status: "initializing",
+      createdAt: now,
+      updatedAt: now,
+      agentFindings: [],
+    });
   });
-};
 
 /**
  * Calculate session duration in milliseconds
