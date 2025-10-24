@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Redacted } from "effect";
 import { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
 import { ConfigService } from "./ConfigService.js";
-import type { IWebSearchService, WebSearchResult } from "./WebSearchService.js";
+import type { WebSearch, WebSearchResult } from "./WebSearchService.js";
 
 // ============================================================================
 // SCHEMA DEFINITIONS FOR EXA API RESPONSE PARSING
@@ -33,10 +33,10 @@ class ExaApiResponse extends Schema.Class<ExaApiResponse>("ExaApiResponse")({
 /**
  * ExaSearchService - Qualified tag for Exa Search implementation
  *
- * This unique tag identifies the Exa-specific implementation of IWebSearchService,
+ * This unique tag identifies the Exa-specific implementation of WebSearch,
  * allowing it to coexist with other provider implementations in the dependency graph.
  */
-export const ExaSearchService = Context.GenericTag<IWebSearchService>(
+export const ExaSearchService = Context.GenericTag<WebSearch>(
   "app/ExaSearchService"
 );
 

@@ -36,7 +36,7 @@ import { SessionManagerService } from "../services/SessionManagerService.js";
 import { ToolRouterService } from "../services/ToolRouterService.js";
 import { WebFetchService } from "../services/WebFetchService.js";
 import {
-  type IWebSearchService,
+  type WebSearch,
   WebSearchServiceLive,
 } from "../services/WebSearchService.js";
 
@@ -172,7 +172,7 @@ export type AppServices =
   | BamlClientService
   | SessionManagerService
   | ToolRouterService
-  | IWebSearchService
+  | WebSearch
   | WebFetchService
   | MetricsService
   | ResearchLogService;

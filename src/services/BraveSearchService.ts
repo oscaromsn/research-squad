@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Redacted } from "effect";
 import { ToolRoutingError } from "../domain/errors.js";
 import type { WebSearchInput } from "../domain/models/tool-inputs.js";
 import { ConfigService } from "./ConfigService.js";
-import type { IWebSearchService, WebSearchResult } from "./WebSearchService.js";
+import type { WebSearch, WebSearchResult } from "./WebSearchService.js";
 
 // ============================================================================
 // BRAVE API RESPONSE SCHEMAS
@@ -36,10 +36,10 @@ const BraveApiResponseSchema = Schema.Struct({
 /**
  * BraveSearchService - Qualified tag for Brave Search implementation
  *
- * This unique tag identifies the Brave-specific implementation of IWebSearchService,
+ * This unique tag identifies the Brave-specific implementation of WebSearch,
  * allowing it to coexist with other provider implementations in the dependency graph.
  */
-export const BraveSearchService = Context.GenericTag<IWebSearchService>(
+export const BraveSearchService = Context.GenericTag<WebSearch>(
   "app/BraveSearchService"
 );
 

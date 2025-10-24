@@ -22,7 +22,7 @@ export interface WebSearchResult {
 }
 
 /**
- * IWebSearchService - Abstract interface for web search providers
+ * WebSearch - Abstract interface for web search providers
  *
  * Defines the contract that all search providers (Brave, Exa, Tavily, Perplexity)
  * must implement. This enables dependency injection and provider swapping.
@@ -38,7 +38,7 @@ export interface WebSearchResult {
  * });
  * ```
  */
-export interface IWebSearchService {
+export interface WebSearch {
   /**
    * Search the web using the configured search provider
    *
@@ -63,7 +63,7 @@ export interface IWebSearchService {
  * This tag is used to request the web search service from the Effect context.
  * The actual implementation (Brave, Exa, etc.) is provided via Layer composition.
  */
-export const WebSearchService = Context.GenericTag<IWebSearchService>(
+export const WebSearchService = Context.GenericTag<WebSearch>(
   "app/WebSearchService"
 );
 
